@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "213000151156",
+    "project_id": "barberia-puma",
+    "storage_bucket": "barberia-puma.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:213000151156:android:b46a9c5eefe70fd84d3121",
+        "android_client_info": {
+          "package_name": "com.example.barberia_puma"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "213000151156-0079l0oackbr53p9pb7cm5ttavur9imm.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.barberia_puma",
+            "certificate_hash": "540328b1d42ca1f6cc48e0f7ae017ce470bdcb79"
+          }
+        },
+        {
+          "client_id": "213000151156-stg50p3d7d7dimfp747mef0fo91fn24p.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCTTz3tmgnsBtqydNT_kCPcdgfrewLJb64"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "213000151156-stg50p3d7d7dimfp747mef0fo91fn24p.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
