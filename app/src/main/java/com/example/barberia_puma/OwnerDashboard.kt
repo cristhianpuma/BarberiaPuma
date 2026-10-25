@@ -19,9 +19,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,9 +56,32 @@ fun OwnerDashboard(
     var pantalla by rememberSaveable {
         mutableStateOf("panel")
     }
+    var mostrarHerramientas by rememberSaveable { mutableStateOf(false) }
+    var ultimaCita by remember { mutableStateOf<CitaBarberia?>(null) }
 
-    BackHandler(enabled = pantalla != "panel") {
-        pantalla = "panel"
+    DisposableEffect(Unit) {
+        val listener = database.collection("citas").addSnapshotListener { resultado, _ ->
+            ultimaCita = resultado?.documents?.map { documento ->
+                CitaBarberia(
+                    id = documento.id,
+                    clienteNombre = documento.getString("clienteNombre").orEmpty(),
+                    servicioNombre = documento.getString("servicioNombre").orEmpty(),
+                    corteNombre = documento.getString("corteNombre").orEmpty(),
+                    fecha = documento.getString("fecha").orEmpty(),
+                    hora = documento.getString("hora").orEmpty(),
+                    horaVisible = documento.getString("horaVisible").orEmpty(),
+                    inicioMillis = documento.getTimestamp("inicio")?.toDate()?.time ?: 0L,
+                    creadoEnMillis = documento.getTimestamp("creadoEn")?.toDate()?.time ?: 0L,
+                    estado = documento.getString("estado") ?: "pendiente"
+                )
+            }?.filter { it.estado !in setOf("cancelada", "rechazada", "atendida") }
+                ?.maxWithOrNull(compareBy<CitaBarberia> { it.creadoEnMillis }.thenBy { it.inicioMillis })
+        }
+        onDispose { listener.remove() }
+    }
+
+    BackHandler(enabled = pantalla != "panel" || mostrarHerramientas) {
+        if (mostrarHerramientas) mostrarHerramientas = false else pantalla = "panel"
     }
 
     LaunchedEffect(Unit) {
@@ -159,7 +184,7 @@ fun OwnerDashboard(
         return
     }
 
-    if (pantalla == "gastos" || pantalla == "inventario") {
+    if (pantalla == "gastos") {
         OperationsManagementScreen(
             modo = pantalla,
             volver = { pantalla = "panel" }
@@ -172,23 +197,13 @@ fun OwnerDashboard(
         return
     }
 
-    if (pantalla == "reportes") {
-        ReportsScreen(volver = { pantalla = "panel" })
+    if (pantalla == "cortes") {
+        CutsSummaryScreen(volver = { pantalla = "panel" })
         return
     }
 
     if (pantalla == "negocio") {
         BusinessSettingsScreen(volver = { pantalla = "panel" })
-        return
-    }
-
-    if (pantalla == "pedidos") {
-        OrderManagementScreen(
-            duenoUid = uid,
-            duenoNombre = nombre,
-            duenoCorreo = correo,
-            volver = { pantalla = "panel" }
-        )
         return
     }
 
@@ -250,16 +265,6 @@ fun OwnerDashboard(
             descripcion = "Registrar gastos y calcular la ganancia neta"
         ),
         OpcionAdministrador(
-            icono = "📦",
-            titulo = "Inventario",
-            descripcion = "Controlar productos y materiales disponibles"
-        ),
-        OpcionAdministrador(
-            icono = "🛍️",
-            titulo = "Pedidos",
-            descripcion = "Preparar y entregar pedidos de clientes"
-        ),
-        OpcionAdministrador(
             icono = "💳",
             titulo = "Cobrar",
             descripcion = "Cobrar las atenciones realizadas por el dueño"
@@ -270,9 +275,9 @@ fun OwnerDashboard(
             descripcion = "Configurar días y horas de atención"
         ),
         OpcionAdministrador(
-            icono = "📈",
-            titulo = "Reportes",
-            descripcion = "Revisar resultados y alertas del negocio"
+            icono = "✂️",
+            titulo = "Cortes realizados",
+            descripcion = "Consulta tus cortes por día, semana y mes"
         ),
         OpcionAdministrador(
             icono = "🏪",
@@ -302,37 +307,61 @@ fun OwnerDashboard(
             Spacer(modifier = Modifier.height(24.dp))
 
             Text(
-                text = "Panel del dueño",
+                text = "Hola, $nombre",
                 color = Color.White,
                 fontSize = 30.sp,
                 fontWeight = FontWeight.Bold
             )
 
             Text(
-                text = "Bienvenido, $nombre",
+                text = "Todo tu negocio, en un solo vistazo.",
                 color = Color.LightGray,
                 fontSize = 17.sp,
                 modifier = Modifier.padding(top = 6.dp)
             )
 
-            Text(
-                text = correo,
-                color = DoradoPanel,
-                fontSize = 14.sp,
-                modifier = Modifier.padding(top = 4.dp)
-            )
+            ultimaCita?.let { cita ->
+                Column(
+                    Modifier.fillMaxWidth().padding(top = 18.dp)
+                        .background(FondoTarjeta, RoundedCornerShape(16.dp))
+                        .border(1.dp, DoradoPanel.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                        .clickable { pantalla = "citas" }
+                        .padding(16.dp)
+                ) {
+                    Text("ÚLTIMA CITA REGISTRADA", color = DoradoPanel, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(cita.clienteNombre.ifBlank { "Cliente" }, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
+                    Text(nombreCorteParaMostrar(cita.corteNombre.ifBlank { cita.servicioNombre }), color = Color.LightGray, fontSize = 14.sp)
+                    Text("${cita.fecha} · ${horaParaMostrar(cita.horaVisible, cita.hora)}", color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 3.dp))
+                }
+            }
 
-            Spacer(modifier = Modifier.height(22.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+                    .background(FondoTarjeta, RoundedCornerShape(16.dp))
+                    .border(1.dp, DoradoPanel.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                    .clickable { pantalla = "citas" }
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("📅", fontSize = 28.sp)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text("VER TODAS LAS CITAS", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Administra reservas y la agenda del negocio", color = Color.LightGray, fontSize = 13.sp)
+                }
+                Text("›", color = DoradoPanel, fontSize = 28.sp)
+            }
 
-            Text(
-                text = "ADMINISTRACIÓN",
-                color = Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold
-            )
+            Spacer(modifier = Modifier.height(20.dp))
+
+            if (!mostrarHerramientas) {
+                Text("ADMINISTRA SIN COMPLICACIONES", color = DoradoPanel, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("Usa la barra inferior para gestionar citas, servicios y finanzas.", color = Color.LightGray, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp, bottom = 28.dp))
+            } else {
+                Text("HERRAMIENTAS DEL NEGOCIO", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
         }
 
-        items(opciones.chunked(2)) { fila ->
+        if (mostrarHerramientas) items(opciones.chunked(2)) { fila ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -352,11 +381,9 @@ fun OwnerDashboard(
                                 "Ventas" -> pantalla = "ventas"
                                 "Comisiones" -> pantalla = "comisiones"
                                 "Gastos" -> pantalla = "gastos"
-                                "Inventario" -> pantalla = "inventario"
-                                "Pedidos" -> pantalla = "pedidos"
                                 "Cobrar" -> pantalla = "cobrar"
                                 "Horarios" -> pantalla = "horarios"
-                                "Reportes" -> pantalla = "reportes"
+                                "Cortes realizados" -> pantalla = "cortes"
                                 "Mi barbería" -> pantalla = "negocio"
                             }
                         }
@@ -386,20 +413,26 @@ fun OwnerDashboard(
     OwnerBottomBar(
         onCitas = { pantalla = "citas" },
         onServicios = { pantalla = "servicios" },
-        onFinanzas = { pantalla = "ventas" }
+        onFinanzas = { pantalla = "ventas" },
+        onHerramientas = { mostrarHerramientas = true }
     )
     }
 }
 
 @Composable
-private fun OwnerBottomBar(onCitas: () -> Unit, onServicios: () -> Unit, onFinanzas: () -> Unit) {
+private fun OwnerBottomBar(
+    onCitas: () -> Unit,
+    onServicios: () -> Unit,
+    onFinanzas: () -> Unit,
+    onHerramientas: () -> Unit
+) {
     Row(
         Modifier.fillMaxWidth().background(Color(0xFF151515)).border(1.dp, Color(0xFF303030)).padding(vertical = 10.dp, horizontal = 10.dp),
         horizontalArrangement = Arrangement.SpaceAround
     ) {
         listOf("📅" to "Citas", "✂" to "Servicios", "💰" to "Finanzas", "⚙" to "Más").forEachIndexed { index, item ->
             Column(
-                Modifier.weight(1f).clickable { when (index) { 0 -> onCitas(); 1 -> onServicios(); 2 -> onFinanzas(); else -> Unit } }.padding(vertical = 4.dp),
+                Modifier.weight(1f).clickable { when (index) { 0 -> onCitas(); 1 -> onServicios(); 2 -> onFinanzas(); else -> onHerramientas() } }.padding(vertical = 4.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(item.first, fontSize = 20.sp)
