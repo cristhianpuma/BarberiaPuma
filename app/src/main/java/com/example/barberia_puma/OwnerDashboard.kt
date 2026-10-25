@@ -335,24 +335,6 @@ fun OwnerDashboard(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
-                    .background(FondoTarjeta, RoundedCornerShape(16.dp))
-                    .border(1.dp, DoradoPanel.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
-                    .clickable { pantalla = "citas" }
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("📅", fontSize = 28.sp)
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text("VER TODAS LAS CITAS", color = Color.White, fontWeight = FontWeight.Bold)
-                    Text("Administra reservas y la agenda del negocio", color = Color.LightGray, fontSize = 13.sp)
-                }
-                Text("›", color = DoradoPanel, fontSize = 28.sp)
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
             if (!mostrarHerramientas) {
                 Text("ADMINISTRA SIN COMPLICACIONES", color = DoradoPanel, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Text("Usa la barra inferior para gestionar citas, servicios y finanzas.", color = Color.LightGray, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp, bottom = 28.dp))

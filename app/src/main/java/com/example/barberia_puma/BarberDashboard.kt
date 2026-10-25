@@ -208,26 +208,8 @@ fun BarberDashboard(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
-                    .background(Color(0xFF1A1A1A), RoundedCornerShape(16.dp))
-                    .border(1.dp, DoradoBarbero.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
-                    .clickable { pantalla = "citas" }
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("📅", fontSize = 28.sp)
-                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text("ABRIR MI AGENDA", color = Color.White, fontWeight = FontWeight.Bold)
-                    Text("Revisa y gestiona tus próximas citas", color = Color.LightGray, fontSize = 13.sp)
-                }
-                Text("›", color = DoradoBarbero, fontSize = 28.sp)
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-
             if (!mostrarHerramientas) {
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(24.dp))
                 Text("TODO LISTO PARA ATENDER", color = DoradoBarbero, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Text("Usa la barra inferior para ver tu agenda, cobrar o consultar clientes.", color = Color.LightGray, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp, bottom = 28.dp))
             } else {
