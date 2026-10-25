@@ -72,7 +72,6 @@ data class VentaBarberia(
     val comisionMonto: Double = 0.0,
     val comisionRegistrada: Boolean = false,
     val tipo: String = "servicio",
-    val pedidoId: String = "",
     val creadoEn: Timestamp? = null
 )
 
@@ -159,7 +158,6 @@ fun BarberBusinessScreen(
                     comisionMonto = d.getDouble("comisionMonto") ?: 0.0,
                     comisionRegistrada = d.contains("comisionMonto"),
                     tipo = d.getString("tipo") ?: "servicio",
-                    pedidoId = d.getString("pedidoId").orEmpty(),
                     creadoEn = d.getTimestamp("creadoEn")
                 )
             }.orEmpty()
@@ -525,7 +523,6 @@ fun OwnerFinanceScreen(modo: String, volver: () -> Unit) {
                     comisionMonto = d.getDouble("comisionMonto") ?: 0.0,
                     comisionRegistrada = d.contains("comisionMonto"),
                     tipo = d.getString("tipo") ?: "servicio",
-                    pedidoId = d.getString("pedidoId").orEmpty(),
                     creadoEn = d.getTimestamp("creadoEn")
                 )
             }.orEmpty()
@@ -657,8 +654,6 @@ private fun ClientHistoryCard(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Elige el premio que recibirá el cliente:")
                     Button(onClick = { mostrarCanje = false; canjear("Corte gratis") }, modifier = Modifier.fillMaxWidth()) { Text("CORTE GRATIS") }
-                    Button(onClick = { mostrarCanje = false; canjear("Cera gratis") }, modifier = Modifier.fillMaxWidth()) { Text("CERA GRATIS") }
-                    Text("Antes de entregar una cera, verifica que esté disponible en Inventario.")
                 }
             },
             confirmButton = {},
