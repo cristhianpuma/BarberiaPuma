@@ -116,37 +116,37 @@ fun ClientLoyaltyScreen(uid: String, volver: () -> Unit) {
     val datos = fidelidad ?: FidelidadCliente(id = uid, clienteUid = uid)
     val progreso = if (datos.recompensasDisponibles > 0) 10L else datos.sellosActuales
     Column(
-        Modifier.fillMaxSize().background(Color(0xFF0D0D0D)).padding(22.dp),
+        Modifier.fillMaxSize().background(PumaPalette.Background).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        TextButton(onClick = volver) { Text("← Volver", color = Color(0xFFD4AF37)) }
-        Text("Mis beneficios", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        TextButton(onClick = volver) { Text("← Volver", color = PumaPalette.Accent) }
+        Text("Mis beneficios", color = PumaPalette.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
         when {
-            cargando -> Text("Cargando tu progreso…", color = Color.LightGray)
-            error.isNotBlank() -> Text(error, color = Color(0xFFFF8A80))
+            cargando -> Text("Cargando tu progreso…", color = PumaPalette.Muted)
+            error.isNotBlank() -> Text(error, color = PumaPalette.Error)
             else -> {
                 Column(
-                    Modifier.fillMaxWidth().background(Color(0xFF1A1A1A), RoundedCornerShape(18.dp)).padding(20.dp),
+                    Modifier.fillMaxWidth().background(PumaPalette.Surface, RoundedCornerShape(18.dp)).padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("PROGRAMA PUMA", color = Color(0xFFD4AF37), fontWeight = FontWeight.Bold)
-                    Text("$progreso de 10 sellos", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                    Text("PROGRAMA PUMA", color = PumaPalette.Accent, fontWeight = FontWeight.Bold)
+                    Text("$progreso de 10 sellos", color = PumaPalette.Text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         repeat(10) { indice -> Text(if (indice < progreso) "🐾" else "○", fontSize = 20.sp) }
                     }
-                    Text("Servicios pagados acumulados: ${datos.totalServicios}", color = Color.LightGray)
+                    Text("Servicios pagados acumulados: ${datos.totalServicios}", color = PumaPalette.Muted)
                     if (datos.recompensasDisponibles > 0) {
-                        Text("🎁 Tienes ${datos.recompensasDisponibles} recompensa disponible", color = Color(0xFFD4AF37), fontWeight = FontWeight.Bold)
-                        Text("Muéstrala al barbero para canjear un corte gratis o una cera, según disponibilidad.", color = Color.White)
+                        Text("🎁 Tienes ${datos.recompensasDisponibles} recompensa disponible", color = PumaPalette.Accent, fontWeight = FontWeight.Bold)
+                        Text("Muéstrala al barbero para canjear un corte gratis o una cera, según disponibilidad.", color = PumaPalette.Text)
                     } else {
-                        Text("Te faltan ${datos.faltantes} servicios para obtener tu premio.", color = Color.White)
+                        Text("Te faltan ${datos.faltantes} servicios para obtener tu premio.", color = PumaPalette.Text)
                     }
                 }
-                Text("HISTORIAL DE FIDELIDAD", color = Color.White, fontWeight = FontWeight.Bold)
-                if (movimientos.isEmpty()) Text("Aún no tienes sellos. Se agregan después de terminar y pagar un servicio.", color = Color.LightGray)
+                Text("HISTORIAL DE FIDELIDAD", color = PumaPalette.Text, fontWeight = FontWeight.Bold)
+                if (movimientos.isEmpty()) Text("Aún no tienes sellos. Se agregan después de terminar y pagar un servicio.", color = PumaPalette.Muted)
                 else movimientos.take(12).forEach { (detalle, fecha) ->
                     val fechaTexto = fecha?.toDate()?.let { java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.getDefault()).format(it) }.orEmpty()
-                    Text("• $detalle${if (fechaTexto.isBlank()) "" else " · $fechaTexto"}", color = Color.LightGray)
+                    Text("• $detalle${if (fechaTexto.isBlank()) "" else " · $fechaTexto"}", color = PumaPalette.Muted)
                 }
             }
         }

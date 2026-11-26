@@ -20,10 +20,9 @@ import androidx.compose.ui.unit.sp
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 
-private val FondoServicios = Color(0xFF0D0D0D)
-private val DoradoServicios = Color(0xFFD4AF37)
-private val TarjetaServicios = Color(0xFF1A1A1A)
-
+private val FondoServicios get() = PumaPalette.Background
+private val DoradoServicios get() = PumaPalette.Primary
+private val TarjetaServicios get() = PumaPalette.Surface
 data class ServicioBarberia(
     val id: String = "",
     val nombre: String = "",
@@ -179,21 +178,21 @@ fun ServiceManagementScreen(
                 onClick = volver
             ) {
                 Text(
-                    text = "← Volver al panel",
-                    color = DoradoServicios
+                    text = "← Volver",
+                    color = PumaPalette.Accent
                 )
             }
 
             Text(
                 text = "Servicios",
-                color = Color.White,
+                color = PumaPalette.Text,
                 fontSize = 30.sp,
                 fontWeight = FontWeight.Bold
             )
 
             Text(
                     text = "Administra los servicios, precios y duración.",
-                color = Color.LightGray,
+                color = PumaPalette.Muted,
                 modifier = Modifier.padding(top = 6.dp)
             )
 
@@ -207,7 +206,7 @@ fun ServiceManagementScreen(
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = DoradoServicios,
-                    contentColor = Color.Black
+                    contentColor = PumaPalette.OnPrimary
                 )
             ) {
                 Text(
@@ -226,12 +225,12 @@ fun ServiceManagementScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     CircularProgressIndicator(
-                        color = DoradoServicios
+                        color = PumaPalette.Accent
                     )
 
                     Text(
                         text = "Cargando servicios…",
-                        color = Color.LightGray,
+                        color = PumaPalette.Muted,
                         modifier = Modifier.padding(top = 12.dp)
                     )
                 }
@@ -240,7 +239,7 @@ fun ServiceManagementScreen(
             item {
                 Text(
                     text = "Todavía no hay servicios registrados.",
-                    color = Color.LightGray,
+                    color = PumaPalette.Muted,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -289,7 +288,7 @@ fun ServiceManagementScreen(
             item {
                 Text(
                     text = mensaje,
-                    color = DoradoServicios,
+                    color = PumaPalette.Accent,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -318,7 +317,7 @@ private fun TarjetaServicio(
             .background(TarjetaServicios, forma)
             .border(
                 width = 1.dp,
-                color = DoradoServicios.copy(alpha = 0.45f),
+                color = PumaPalette.Accent.copy(alpha = 0.45f),
                 shape = forma
             )
             .padding(18.dp)
@@ -331,14 +330,14 @@ private fun TarjetaServicio(
             ) {
                 Text(
                     text = servicio.nombre,
-                    color = Color.White,
+                    color = PumaPalette.Text,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
                 )
 
                 Text(
                     text = "S/ %.2f".format(servicio.precio),
-                    color = DoradoServicios,
+                    color = PumaPalette.Accent,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(top = 5.dp)
@@ -346,7 +345,7 @@ private fun TarjetaServicio(
 
                 Text(
                     text = "${servicio.duracionMinutos} minutos",
-                    color = Color.LightGray,
+                    color = PumaPalette.Muted,
                     modifier = Modifier.padding(top = 3.dp)
                 )
             }
@@ -366,7 +365,7 @@ private fun TarjetaServicio(
             color = if (servicio.activo) {
                 DoradoServicios
             } else {
-                Color.Gray
+                PumaPalette.Muted
             },
             modifier = Modifier.padding(top = 8.dp)
         )
@@ -377,7 +376,7 @@ private fun TarjetaServicio(
         ) {
             Text(
                 text = "Editar",
-                color = DoradoServicios
+                color = PumaPalette.Accent
             )
         }
     }
@@ -416,7 +415,7 @@ private fun FormularioServicio(
 
     AlertDialog(
         onDismissRequest = { if (!guardando) cerrar() },
-        containerColor = Color(0xFF1A1A1A),
+        containerColor = PumaPalette.Surface,
         title = {
             Text(
                 text = if (servicio == null) {
@@ -424,7 +423,7 @@ private fun FormularioServicio(
                 } else {
                     "Editar servicio"
                 },
-                color = Color.White
+                color = PumaPalette.Text
             )
         },
         text = {
@@ -478,7 +477,7 @@ private fun FormularioServicio(
                 if (error.isNotBlank()) {
                     Text(
                         text = error,
-                        color = Color(0xFFFF6B6B),
+                        color = PumaPalette.Error,
                         modifier = Modifier.padding(top = 10.dp)
                     )
                 }
@@ -508,10 +507,10 @@ private fun FormularioServicio(
                         }
 
                         duracionNumero == null ||
-                                duracionNumero !in 30L..105L ||
+                                duracionNumero !in 15L..105L ||
                                 duracionNumero % 15L != 0L -> {
                             error =
-                                "La duración debe ser de 30 a 105 minutos, en intervalos de 15."
+                                "La duración debe ser de 15 a 105 minutos, en intervalos de 15."
                         }
 
                         else -> {
@@ -527,7 +526,7 @@ private fun FormularioServicio(
             ) {
                 Text(
                     text = if (guardando) "Guardando…" else "Guardar",
-                    color = DoradoServicios
+                    color = PumaPalette.Accent
                 )
             }
         },
@@ -538,7 +537,7 @@ private fun FormularioServicio(
             ) {
                 Text(
                     text = "Cancelar",
-                    color = Color.LightGray
+                    color = PumaPalette.Muted
                 )
             }
         }

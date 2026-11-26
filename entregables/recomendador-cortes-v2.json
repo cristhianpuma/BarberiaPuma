@@ -1,0 +1,88 @@
+{
+  "fecha": "2026-11-26",
+  "versionReglas": "puma-reglas-v2-experimental",
+  "modeloPropioEntrenado": false,
+  "precisionProfesionalMedida": false,
+  "acceso": [
+    "barbero",
+    "dueño"
+  ],
+  "flujo": [
+    "consentimiento para fotos",
+    "frontal válida",
+    "lateral válida",
+    "textura, densidad y longitud confirmadas por el barbero",
+    "sugerencia principal y dos alternativas",
+    "evaluación opcional con consentimiento adicional"
+  ],
+  "medicionFrontal": "Contorno alineado a la línea de ojos; proporciones de alto/ancho y anchuras relativas de zonas superior y mandibular. Sin clasificación basada en el rectángulo detector.",
+  "medicionLateral": "Puntos visibles de ojo, nariz y boca en una toma de 35 a 55 grados. Se registra una relación 2D para revisión; no se clasifica el cráneo ni se usa esta relación como un criterio de corte validado.",
+  "entradaSinDatosSuficientes": "Pedir otra fotografía; no inventar una clasificación.",
+  "cortesConReferenciaLocal": [
+    "Low Fade",
+    "Mid Fade",
+    "High Fade",
+    "Taper Fade",
+    "French Crop texturizado",
+    "Buzz Cut",
+    "Pompadour con Fade",
+    "Side Part con Taper",
+    "Burst Fade",
+    "Corte clásico"
+  ],
+  "siNoExisteReferencia": "Mostrar el nombre y un botón de búsqueda de imágenes en Internet. La búsqueda contiene solo el nombre del corte, nunca la fotografía del cliente. No se sustituye por la foto de otro corte.",
+  "prioridadesInicialesNoValidadas": {
+    "Ovalado": [
+      "Mid Fade",
+      "Corte clásico",
+      "Taper Fade",
+      "Low Fade"
+    ],
+    "Redondo": [
+      "Pompadour con Fade",
+      "High Fade",
+      "Taper Fade",
+      "Mid Fade"
+    ],
+    "Cuadrado": [
+      "Buzz Cut",
+      "High Fade",
+      "French Crop texturizado",
+      "Taper Fade"
+    ],
+    "Alargado": [
+      "French Crop texturizado",
+      "Side Part con Taper",
+      "Low Fade",
+      "Corte clásico"
+    ],
+    "Corazón": [
+      "Taper Fade",
+      "Side Part con Taper",
+      "Low Fade",
+      "Corte clásico"
+    ]
+  },
+  "ajustesCabello": "Las prioridades se ajustan por textura y densidad. La longitud descarta cortes que necesitan más cabello; Burst Fade se considera especialmente en la regla de textura rizada/crespa. No se deducen estos datos automáticamente de las fotos.",
+  "evaluaciones": {
+    "guardado": "Solo en el almacenamiento privado del teléfono; sin fotos, nombres, correo, UID ni URI de las fotografías.",
+    "codigos": "Seudónimos de participante y barbero evaluador, estables y sin nombres.",
+    "exportacion": "JSON elegido por el usuario mediante el selector de documentos de Android.",
+    "duplicados": "El mismo caso y evaluador reemplaza su valoración anterior. Otro evaluador se conserva por separado.",
+    "aprendizajeAutomatico": false,
+    "tipoRevision": "Posterior a sugerencias visibles; no debe presentarse como una valoración independiente o ciega."
+  },
+  "pendiente": [
+    "recoger casos con consentimiento y valoraciones profesionales",
+    "obtener una evaluación independiente para evitar sesgo por ver la sugerencia",
+    "separar entrenamiento y evaluación por participante, no por fotografía",
+    "calibrar las reglas o entrenar un modelo con los datos revisados",
+    "medir acuerdo con los barberos y rendimiento por condiciones de captura"
+  ],
+  "pruebas": {
+    "unitariasAndroid": 33,
+    "fallosUnitarias": 0,
+    "deteccionFotografiasEnEmulador": "3 pruebas aprobadas: frontal y grupo; lateral controlada; entradas pequeñas y sin rostro",
+    "interfazYConsentimiento": "6 pruebas aprobadas: referencia Taper, enlace sin imagen, decodificación de las diez referencias, consentimiento separado, persistencia sin fotografías y regresión del panel."
+  }
+}

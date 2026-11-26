@@ -50,11 +50,12 @@ fun AppointmentChangeNotificationListener(uid: String, esBarbero: Boolean) {
                         val esReservaReciente = esBarbero && estado == "pendiente" &&
                             creado > 0L && System.currentTimeMillis() - creado < 5L * 60L * 1000L
                         if (esReservaReciente) {
-                            mostrarNotificacionCita(
+                            mostrarNuevaReservaUnaVez(
                                 context,
+                                uid,
+                                documento.id,
                                 "Nueva cita reservada",
-                                "$cliente solicitó $corte para $fecha a las $hora.",
-                                documento.id.hashCode()
+                                "$cliente solicitó $corte para $fecha a las $hora."
                             )
                         }
                     } else if (anterior != actual) {
@@ -64,7 +65,7 @@ fun AppointmentChangeNotificationListener(uid: String, esBarbero: Boolean) {
                         val horarioCambio = inicioAnterior > 0L && inicio > 0L && inicioAnterior != inicio
                         when {
                             !esBarbero && estado == "confirmada" && estadoAnterior != "confirmada" ->
-                                mostrarNotificacionCita(context, "Cita aceptada", "$barbero confirmó tu cita de $corte para $fecha a las $hora.", documento.id.hashCode())
+                                avisarConfirmacionDeCita(context, uid, documento.id, corte, barbero, fecha, hora)
                             !esBarbero && estado in setOf("rechazada", "cancelada") && estadoAnterior != estado ->
                                 mostrarNotificacionCita(context, "Cita cancelada", "Tu cita de $corte fue ${if (estado == "rechazada") "rechazada" else "cancelada"}.", documento.id.hashCode())
                             !esBarbero && horarioCambio ->
@@ -82,7 +83,7 @@ fun AppointmentChangeNotificationListener(uid: String, esBarbero: Boolean) {
     }
 }
 
-private fun mostrarNotificacionCita(context: Context, titulo: String, mensaje: String, id: Int) {
+internal fun crearCanalCambiosCitas(context: Context) {
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     val sonido = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -94,7 +95,23 @@ private fun mostrarNotificacionCita(context: Context, titulo: String, mensaje: S
             }
         )
     }
-    if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+}
+
+internal fun mostrarNuevaReservaUnaVez(context: Context, uid: String, citaId: String, titulo: String, mensaje: String) {
+    synchronized(PumaMessagingService::class.java) {
+        val preferences = context.getSharedPreferences("avisos_reserva_$uid", Context.MODE_PRIVATE)
+        if (preferences.getBoolean(citaId, false)) return
+        if (mostrarNotificacionCita(context, titulo, mensaje, citaId.hashCode())) {
+            preferences.edit().putBoolean(citaId, true).apply()
+        }
+    }
+}
+
+internal fun mostrarNotificacionCita(context: Context, titulo: String, mensaje: String, id: Int): Boolean {
+    crearCanalCambiosCitas(context)
+    val sonido = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+    if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
+    if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
     val abrir = PendingIntent.getActivity(
         context,
         id,
@@ -109,8 +126,10 @@ private fun mostrarNotificacionCita(context: Context, titulo: String, mensaje: S
         .setPriority(NotificationCompat.PRIORITY_HIGH)
         .setSound(sonido)
         .setVibrate(longArrayOf(0, 300, 180, 300))
+        .setOnlyAlertOnce(true)
         .setAutoCancel(true)
         .setContentIntent(abrir)
         .build()
     NotificationManagerCompat.from(context).notify(id, notificacion)
+    return true
 }

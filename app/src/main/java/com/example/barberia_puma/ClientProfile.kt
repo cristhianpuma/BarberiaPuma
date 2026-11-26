@@ -1,5 +1,8 @@
 package com.example.barberia_puma
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,7 +28,7 @@ import androidx.compose.ui.unit.sp
 import com.google.firebase.firestore.FirebaseFirestore
 
 @Composable
-fun ClientProfileScreen(uid: String, nombreInicial: String, correo: String, volver: () -> Unit) {
+fun ClientProfileScreen(uid: String, nombreInicial: String, correo: String, onBeneficios: (() -> Unit)? = null, cerrarSesion: (() -> Unit)? = null, volver: () -> Unit) {
     val database = remember { FirebaseFirestore.getInstance() }
     var nombre by remember { mutableStateOf(nombreInicial) }
     var telefono by remember { mutableStateOf("") }
@@ -45,12 +48,12 @@ fun ClientProfileScreen(uid: String, nombreInicial: String, correo: String, volv
     }
 
     Column(
-        Modifier.fillMaxSize().background(Color(0xFF0D0D0D)).padding(22.dp),
+        Modifier.fillMaxSize().background(PumaPalette.Background).imePadding().verticalScroll(rememberScrollState()).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        TextButton(onClick = volver) { Text("← Volver", color = Color(0xFFD4AF37)) }
-        Text("Mi perfil", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-        Text("Mantén tus datos de contacto actualizados.", color = Color.LightGray)
+        TextButton(onClick = volver) { Text("← Volver", color = PumaPalette.Accent) }
+        Text("Mi perfil", color = PumaPalette.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Text("Mantén tus datos de contacto actualizados.", color = PumaPalette.Muted)
         OutlinedTextField(nombre, { nombre = it }, label = { Text("Nombre") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(correo, {}, enabled = false, label = { Text("Correo") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(
@@ -62,7 +65,7 @@ fun ClientProfileScreen(uid: String, nombreInicial: String, correo: String, volv
         Button(
             enabled = !guardando,
             onClick = {
-                if (nombre.isBlank()) mensaje = "Escribe tu nombre."
+                if (nombre.isBlank() || nombre.trim().length > 100) mensaje = "Escribe un nombre de entre 1 y 100 caracteres."
                 else {
                     guardando = true
                     database.collection("usuarios").document(uid)
@@ -72,8 +75,10 @@ fun ClientProfileScreen(uid: String, nombreInicial: String, correo: String, volv
                 }
             },
             modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD4AF37), contentColor = Color.Black)
+            colors = ButtonDefaults.buttonColors(containerColor = PumaPalette.Primary, contentColor = PumaPalette.OnPrimary)
         ) { Text(if (guardando) "GUARDANDO…" else "GUARDAR PERFIL") }
-        if (mensaje.isNotBlank()) Text(mensaje, color = Color(0xFFD4AF37))
+        if (mensaje.isNotBlank()) Text(mensaje, color = PumaPalette.Accent)
+        onBeneficios?.let { action -> PumaTile("Mis beneficios", PumaNavigationIcon.PROFILE, onClick = action) }
+        cerrarSesion?.let { action -> TextButton(onClick = action, enabled = !guardando) { Text("Cerrar sesión") } }
     }
 }

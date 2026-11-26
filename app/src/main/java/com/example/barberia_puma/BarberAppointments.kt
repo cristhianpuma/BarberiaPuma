@@ -45,6 +45,8 @@ fun BarberAppointmentsScreen(
     barberoUid: String,
     barberoNombre: String,
     barberoCorreo: String,
+    iniciarAtencion: Boolean = false,
+    abrirDisponibilidad: (() -> Unit)? = null,
     volver: () -> Unit
 ) {
     val database = remember { FirebaseFirestore.getInstance() }
@@ -56,7 +58,7 @@ fun BarberAppointmentsScreen(
     var nuevaHora by remember { mutableStateOf("") }
     var nuevoPeriodo by remember { mutableStateOf("AM") }
     var filtro by remember { mutableStateOf("pendientes") }
-    var mostrarAtencionSinCita by remember { mutableStateOf(false) }
+    var mostrarAtencionSinCita by remember { mutableStateOf(iniciarAtencion) }
     var clienteDirecto by remember { mutableStateOf("") }
     var telefonoDirecto by remember { mutableStateOf("") }
     var servicioDirecto by remember { mutableStateOf("") }
@@ -125,7 +127,7 @@ fun BarberAppointmentsScreen(
                         label = { Text("Celular para historial y fidelidad") }
                     )
                     OutlinedTextField(servicioDirecto, { servicioDirecto = it }, label = { Text("Servicio realizado") })
-                    if (errorDirecta.isNotBlank()) Text(errorDirecta, color = Color(0xFFFF6B6B))
+                    if (errorDirecta.isNotBlank()) Text(errorDirecta, color = PumaPalette.Error)
                 }
             },
             confirmButton = {
@@ -212,13 +214,13 @@ fun BarberAppointmentsScreen(
                                 onClick = { nuevoPeriodo = opcion },
                                 modifier = Modifier.weight(1f),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (nuevoPeriodo == opcion) Color(0xFFD4AF37) else Color(0xFF444444),
-                                    contentColor = if (nuevoPeriodo == opcion) Color.Black else Color.White
+                                    containerColor = if (nuevoPeriodo == opcion) PumaPalette.Primary else PumaPalette.SurfaceAlt,
+                                    contentColor = if (nuevoPeriodo == opcion) PumaPalette.OnPrimary else PumaPalette.Text
                                 )
                             ) { Text(opcion, fontWeight = FontWeight.Bold) }
                         }
                     }
-                    if (errorReprogramacion.isNotBlank()) Text(errorReprogramacion, color = Color(0xFFFF6B6B))
+                    if (errorReprogramacion.isNotBlank()) Text(errorReprogramacion, color = PumaPalette.Error)
                 }
             },
             confirmButton = {
@@ -228,7 +230,7 @@ fun BarberAppointmentsScreen(
                     val nuevoInicio = fechaHora(nuevaFecha, horaInterna)
                     val cita = reprogramando!!
                     val duracion = cita.duracionMinutos
-                    val duracionValida = duracion in 30L..105L && duracion % 15L == 0L
+                    val duracionValida = duracion in 15L..105L && duracion % 15L == 0L
                     val fueraHorario = duracionValida && !citaCabeEnHorario(
                         horaInicio = horaInterna,
                         duracionMinutos = duracion,
@@ -236,7 +238,7 @@ fun BarberAppointmentsScreen(
                         cierre = horario.cierre
                     )
                     if (!duracionValida) {
-                        errorReprogramacion = "La duración de esta cita es inválida. Debe ser de 30 a 105 minutos, en intervalos de 15."
+                        errorReprogramacion = "La duración de esta cita es inválida. Debe ser de 15 a 105 minutos, en intervalos de 15."
                     } else if (horaConvertida == null || nuevoInicio == null || !horaValida(horaInterna)) {
                         errorReprogramacion = "Escribe una fecha válida y una hora como 2:00; después elige AM o PM."
                     } else if (!esHoraEnIntervalo15(horaInterna)) {
@@ -257,7 +259,7 @@ fun BarberAppointmentsScreen(
                             check(citaActual.getString("estado") in listOf("pendiente", "confirmada")) { "CITA_CAMBIO" }
                             check(citaActual.getString("barberoUid") == barberoUid) { "OTRO_BARBERO" }
                             val duracionActual = citaActual.getLong("duracionMinutos") ?: duracion
-                            check(duracionActual in 30L..105L && duracionActual % 15L == 0L) { "DURACION_INVALIDA" }
+                            check(duracionActual in 15L..105L && duracionActual % 15L == 0L) { "DURACION_INVALIDA" }
                             check(citaCabeEnHorario(horaInterna, duracionActual, horario.apertura, horario.cierre)) { "FUERA_HORARIO" }
                             val clienteUidActual = citaActual.getString("clienteUid").orEmpty()
                             check(clienteUidActual.isNotBlank()) { "CLIENTE_INVALIDO" }
@@ -373,118 +375,11 @@ fun BarberAppointmentsScreen(
 
     fun aceptarCita(cita: CitaBarberia) {
         if (procesandoId != null) return
-
         mensaje = ""
         procesandoId = cita.id
-        val citaRef = database.collection("citas").document(cita.id)
-
-        database.runTransaction { transaccion ->
-            val citaActual = transaccion.get(citaRef)
-            check(citaActual.exists()) { "CITA_NO_EXISTE" }
-            check(citaActual.getString("estado") == "pendiente") { "CITA_CAMBIO" }
-
-            val barberoAsignado = citaActual.getString("barberoUid").orEmpty()
-            check(barberoAsignado.isBlank() || barberoAsignado == barberoUid) { "OTRO_BARBERO" }
-
-            val clienteUid = citaActual.getString("clienteUid").orEmpty()
-            check(clienteUid.isNotBlank()) { "CLIENTE_INVALIDO" }
-
-            val duracion = citaActual.getLong("duracionMinutos") ?: cita.duracionMinutos
-            check(duracion in 30L..105L && duracion % 15L == 0L) { "DURACION_INVALIDA" }
-
-            val fechaGuardada = citaActual.getString("fecha").orEmpty().trim()
-            val horaGuardada = citaActual.getString("hora").orEmpty().trim()
-            val inicioTexto = fechaHora(fechaGuardada, horaGuardada)
-            val inicioTimestamp = citaActual.getTimestamp("inicio")?.toDate()
-            if (inicioTexto != null && inicioTimestamp != null) {
-                check(kotlin.math.abs(inicioTexto.time - inicioTimestamp.time) < 60_000L) { "FECHA_INCONSISTENTE" }
-            }
-            val inicio = inicioTexto ?: inicioTimestamp
-            check(inicio != null) { "FECHA_INVALIDA" }
-
-            val fechaInterna = fechaEnLima(inicio)
-            val horaInterna = horaEnLima(inicio)
-            check(esHoraEnIntervalo15(horaInterna) && inicio.time % 60_000L == 0L) { "INTERVALO_INVALIDO" }
-            check(inicio.after(Date())) { "FECHA_PASADA" }
-            check(diaSemanaEnLima(inicio) in horario.diasAbiertos) { "DIA_CERRADO" }
-            check(
-                citaCabeEnHorario(
-                    horaInicio = horaInterna,
-                    duracionMinutos = duracion,
-                    apertura = horario.apertura,
-                    cierre = horario.cierre
-                )
-            ) { "FUERA_HORARIO" }
-
-            val fin = Date(inicio.time + duracion * 60_000L)
-            val slotsEsperados = construirSlots(barberoUid, inicio, duracion)
-            check(slotsEsperados.size == (duracion / 15L).toInt()) { "SLOTS_INVALIDOS" }
-            val slotsAnteriores = (citaActual.get("slotIds") as? List<*>)
-                ?.mapNotNull { it as? String }
-                .orEmpty()
-            val todosLosSlots = (slotsEsperados + slotsAnteriores).distinct()
-            val referencias = todosLosSlots.associateWith { slotId ->
-                database.collection("disponibilidad").document(slotId)
-            }
-            val documentos = referencias.mapValues { (_, referencia) -> transaccion.get(referencia) }
-
-            val existeCruce = slotsEsperados.any { slotId ->
-                val documento = documentos.getValue(slotId)
-                documento.exists() &&
-                    documento.getBoolean("activo") != false &&
-                    documento.getString("citaId") != cita.id
-            }
-            check(!existeCruce) { "HORARIO_OCUPADO" }
-
-            slotsAnteriores.filter { it !in slotsEsperados }.forEach { slotId ->
-                val documento = documentos[slotId]
-                if (documento != null && documento.exists() && documento.getString("citaId") == cita.id) {
-                    transaccion.set(
-                        referencias.getValue(slotId),
-                        mapOf(
-                            "activo" to false,
-                            "actualizadoEn" to FieldValue.serverTimestamp()
-                        ),
-                        SetOptions.merge()
-                    )
-                }
-            }
-            slotsEsperados.forEachIndexed { indice, slotId ->
-                transaccion.set(
-                    referencias.getValue(slotId),
-                    mapOf(
-                        "barberoUid" to barberoUid,
-                        "citaId" to cita.id,
-                        "reservadoPor" to clienteUid,
-                        "inicioSlot" to Timestamp(Date(inicio.time + indice * 15L * 60_000L)),
-                        "activo" to true,
-                        "actualizadoEn" to FieldValue.serverTimestamp()
-                    )
-                )
-            }
-            transaccion.update(
-                citaRef,
-                mapOf(
-                    "estado" to "confirmada",
-                    "barberoUid" to barberoUid,
-                    "barberoNombre" to barberoNombre,
-                    "barberoCorreo" to barberoCorreo,
-                    "fecha" to fechaInterna,
-                    "hora" to horaInterna,
-                    "horaVisible" to horaParaMostrar("", horaInterna),
-                    "inicio" to Timestamp(inicio),
-                    "fin" to Timestamp(fin),
-                    "duracionMinutos" to duracion,
-                    "slotIds" to slotsEsperados,
-                    "actualizadoEn" to FieldValue.serverTimestamp()
-                )
-            )
-        }.addOnSuccessListener {
+        aceptarReservaBarbero(database, cita, barberoUid, barberoNombre, barberoCorreo) { _, detalle ->
             procesandoId = null
-            mensaje = "Cita aceptada y horario reservado correctamente."
-        }.addOnFailureListener { error ->
-            procesandoId = null
-            mensaje = mensajeErrorAceptarCita(error)
+            mensaje = detalle
         }
     }
 
@@ -497,6 +392,7 @@ fun BarberAppointmentsScreen(
         reprogramando = cita
     }
 
+    val hoy = fechaEnLima(Date())
     val citas = when (filtro) {
         "pendientes" -> todasLasCitas.filter {
             it.estado == "pendiente" && (it.barberoUid.isBlank() || it.barberoUid == barberoUid)
@@ -508,6 +404,7 @@ fun BarberAppointmentsScreen(
             it.barberoUid == barberoUid && it.estado == "atendida"
         }
     }
+    val citasOrdenadas = if (filtro == "atendidas") citas else citas.sortedBy { it.fecha != hoy }
     val mensajeVacio = when (filtro) {
         "pendientes" -> "No hay solicitudes pendientes."
         "confirmadas" -> "No hay citas confirmadas."
@@ -515,13 +412,14 @@ fun BarberAppointmentsScreen(
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(Color(0xFF0D0D0D)).padding(22.dp),
+        modifier = Modifier.fillMaxSize().background(PumaPalette.Background).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            TextButton(onClick = volver) { Text("← Volver al panel", color = Color(0xFFD4AF37)) }
-            Text("Mis citas", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Text("Gestiona solicitudes, agenda e historial.", color = Color.LightGray)
+            TextButton(onClick = volver) { Text("← Volver", color = PumaPalette.Accent) }
+            Text("Mis citas", color = PumaPalette.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Text("Gestiona solicitudes, agenda e historial.", color = PumaPalette.Muted)
+            abrirDisponibilidad?.let { abrir -> TextButton(onClick = abrir) { Text("Mi disponibilidad y descansos") } }
             Spacer(Modifier.height(12.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -537,35 +435,38 @@ fun BarberAppointmentsScreen(
                     mostrarAtencionSinCita = true
                 },
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2A2A2A), contentColor = Color(0xFFD4AF37))
+                colors = ButtonDefaults.buttonColors(containerColor = PumaPalette.SurfaceAlt, contentColor = PumaPalette.Accent)
             ) { Text("+ ATENCIÓN SIN CITA") }
         }
         if (cargando) {
             item {
                 Column(Modifier.fillMaxWidth().padding(30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(color = Color(0xFFD4AF37))
+                    CircularProgressIndicator(color = PumaPalette.Accent)
                 }
             }
         } else if (citas.isEmpty()) {
             item {
                 Text(
                     mensajeVacio,
-                    color = Color.LightGray,
+                    color = PumaPalette.Muted,
                     modifier = Modifier.padding(24.dp)
                 )
             }
         } else {
-            items(citas, key = { it.id }) { cita ->
+            items(citasOrdenadas, key = { it.id }) { cita ->
                 Column(
-                    Modifier.fillMaxWidth().background(Color(0xFF1A1A1A), RoundedCornerShape(16.dp)).padding(18.dp)
+                    Modifier.fillMaxWidth().background(PumaPalette.Surface, RoundedCornerShape(16.dp)).padding(18.dp)
                 ) {
-                    Text(nombreCorteParaMostrar(cita.corteNombre.ifBlank { cita.servicioNombre }), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    if (cita.corteNombre.isNotBlank()) Text("Corte: ${nombreCorteParaMostrar(cita.corteNombre)}", color = Color.White)
-                    Text("${cita.fecha} · ${horaParaMostrar(cita.horaVisible, cita.hora)}", color = Color(0xFFD4AF37))
-                    if (cita.creadoEnMillis > 0L) Text("Reservada el ${fechaHoraVisibleEnLima(cita.creadoEnMillis)}", color = Color.LightGray)
-                    Text(cita.clienteNombre, color = Color.White, modifier = Modifier.padding(top = 6.dp))
-                    Text(cita.clienteCorreo, color = Color.LightGray)
-                    Text("Estado: ${cita.estado}", color = Color.LightGray, modifier = Modifier.padding(top = 8.dp))
+                    if (cita.fecha == hoy && filtro != "atendidas") {
+                        Text("HOY", color = PumaPalette.Accent, fontWeight = FontWeight.Bold)
+                    }
+                    Text(nombreCorteParaMostrar(cita.corteNombre.ifBlank { cita.servicioNombre }), color = PumaPalette.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+
+                    Text("${cita.fecha} · ${horaParaMostrar(cita.horaVisible, cita.hora)}", color = PumaPalette.Accent)
+                    if (cita.creadoEnMillis > 0L) Text("Reservada el ${fechaHoraVisibleEnLima(cita.creadoEnMillis)}", color = PumaPalette.Muted)
+                    Text(cita.clienteNombre, color = PumaPalette.Text, modifier = Modifier.padding(top = 6.dp))
+                    Text(cita.clienteCorreo, color = PumaPalette.Muted)
+                    Text("Estado: ${cita.estado}", color = PumaPalette.Muted, modifier = Modifier.padding(top = 8.dp))
 
                     if (cita.estado == "pendiente") {
                         Row(
@@ -576,37 +477,37 @@ fun BarberAppointmentsScreen(
                                 enabled = procesandoId == null,
                                 onClick = { aceptarCita(cita) },
                                 modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD4AF37), contentColor = Color.Black)
+                                colors = ButtonDefaults.buttonColors(containerColor = PumaPalette.Primary, contentColor = PumaPalette.OnPrimary)
                             ) { Text("ACEPTAR") }
                             Button(
                                 enabled = procesandoId == null,
                                 onClick = { citaPendienteRechazar = cita },
                                 modifier = Modifier.weight(1f),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF444444))
+                                colors = ButtonDefaults.buttonColors(containerColor = PumaPalette.SurfaceAlt, contentColor = PumaPalette.Text)
                             ) { Text("RECHAZAR") }
                         }
                         TextButton(
                             enabled = procesandoId == null,
                             onClick = { abrirReprogramacion(cita) },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("REPROGRAMAR Y ACEPTAR", color = Color(0xFFD4AF37)) }
+                        ) { Text("REPROGRAMAR Y ACEPTAR", color = PumaPalette.Accent) }
                     } else if (cita.estado == "confirmada") {
                         Button(
                             enabled = procesandoId == null,
                             onClick = { citaPendienteFinalizar = cita },
                             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD4AF37), contentColor = Color.Black)
+                            colors = ButtonDefaults.buttonColors(containerColor = PumaPalette.Primary, contentColor = PumaPalette.OnPrimary)
                         ) { Text("FINALIZAR ATENCIÓN") }
                         TextButton(
                             enabled = procesandoId == null,
                             onClick = { abrirReprogramacion(cita) },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("REPROGRAMAR", color = Color(0xFFD4AF37)) }
+                        ) { Text("REPROGRAMAR", color = PumaPalette.Accent) }
                     }
                 }
             }
         }
-        if (mensaje.isNotBlank()) item { Text(mensaje, color = Color(0xFFFF8A80)) }
+        if (mensaje.isNotBlank()) item { Text(mensaje, color = PumaPalette.Error) }
     }
 }
 
@@ -622,8 +523,8 @@ private fun BotonFiltroCitas(
         onClick = { alSeleccionar(valor) },
         modifier = modifier,
         colors = ButtonDefaults.buttonColors(
-            containerColor = if (seleccionado == valor) Color(0xFFD4AF37) else Color(0xFF2A2A2A),
-            contentColor = if (seleccionado == valor) Color.Black else Color.White
+            containerColor = if (seleccionado == valor) PumaPalette.Primary else PumaPalette.SurfaceAlt,
+            contentColor = if (seleccionado == valor) PumaPalette.OnPrimary else PumaPalette.Text
         ),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp, vertical = 10.dp)
     ) {
@@ -631,7 +532,7 @@ private fun BotonFiltroCitas(
     }
 }
 
-private fun mensajeErrorAceptarCita(error: Exception): String {
+internal fun mensajeErrorAceptarCita(error: Exception): String {
     val detalle = error.message.orEmpty()
     return when {
         "CITA_NO_EXISTE" in detalle -> "La cita ya no existe. Actualiza la lista."

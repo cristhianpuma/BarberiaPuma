@@ -31,6 +31,11 @@ fun convertirHora24A12(hora24: String): Pair<String, String>? {
     return "$hora12:$minuto" to periodo
 }
 
+internal fun Iterable<CitaBarberia>.elegirProximaCita(ahoraMillis: Long): CitaBarberia? =
+    asSequence()
+        .filter { it.inicioMillis >= ahoraMillis && (it.estado == "pendiente" || it.estado == "confirmada") }
+        .minByOrNull { it.inicioMillis }
+
 fun fechaHora(fecha: String, hora24: String): Date? = runCatching {
     SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.US).apply {
         isLenient = false
@@ -50,7 +55,6 @@ fun citaCabeEnHorario(
     apertura: String,
     cierre: String
 ): Boolean {
-    if (apertura == "00:00" && cierre == "23:59") return true
     fun aMinutos(valor: String): Int? {
         val partes = valor.split(":")
         if (partes.size != 2) return null
@@ -63,7 +67,7 @@ fun citaCabeEnHorario(
     val inicio = aMinutos(horaInicio) ?: return false
     val abre = aMinutos(apertura) ?: return false
     val cierra = aMinutos(cierre) ?: return false
-    return inicio >= abre && inicio + duracionMinutos.coerceAtLeast(30L) <= cierra
+    return inicio >= abre && inicio + duracionMinutos.coerceAtLeast(15L) <= cierra
 }
 
 fun diaSemanaEnLima(fecha: Date): Int = Calendar.getInstance(ZONA_LIMA).run {
@@ -99,7 +103,7 @@ fun horaParaMostrar(horaVisible: String, hora24: String): String {
 
 fun construirSlots(barberoUid: String, inicio: Date, duracionMinutos: Long): List<String> {
     val formato = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).apply { timeZone = ZONA_LIMA }
-    val fin = inicio.time + duracionMinutos.coerceAtLeast(30L) * 60_000L
+    val fin = inicio.time + duracionMinutos.coerceAtLeast(15L) * 60_000L
     val slotMillis = MINUTOS_POR_SLOT * 60_000L
     return buildList {
         var instante = inicio.time - Math.floorMod(inicio.time, slotMillis)
@@ -108,4 +112,9 @@ fun construirSlots(barberoUid: String, inicio: Date, duracionMinutos: Long): Lis
             instante += slotMillis
         }
     }
+}
+
+internal fun esCitaHistorica(cita: CitaBarberia, ahora: Long): Boolean {
+    val inicio = cita.inicioMillis.takeIf { it > 0L } ?: fechaHora(cita.fecha, cita.hora)?.time
+    return cita.estado in setOf("atendida", "cancelada", "rechazada") || (inicio != null && inicio <= ahora)
 }

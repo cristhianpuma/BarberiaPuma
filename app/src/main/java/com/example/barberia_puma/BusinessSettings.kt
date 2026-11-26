@@ -26,12 +26,15 @@ import androidx.compose.ui.unit.sp
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 
+internal const val PUMA_FACEBOOK = "https://www.facebook.com/share/1GPGEUzm4T/"
+internal const val PUMA_INSTAGRAM = "https://www.instagram.com/x.deadnote/"
+
 data class DatosNegocio(
     val direccion: String = "",
     val telefono: String = "",
     val mensaje: String = "Tu estilo, nuestra pasión.",
-    val instagram: String = "",
-    val facebook: String = "",
+    val instagram: String = PUMA_INSTAGRAM,
+    val facebook: String = PUMA_FACEBOOK,
     val tiktok: String = ""
 )
 
@@ -40,9 +43,9 @@ fun BusinessSettingsScreen(volver: () -> Unit) {
     val database = remember { FirebaseFirestore.getInstance() }
     var direccion by remember { mutableStateOf("") }
     var telefono by remember { mutableStateOf("") }
-    var mensaje by remember { mutableStateOf("Tu estilo, nuestra pasión.") }
-    var instagram by remember { mutableStateOf("") }
-    var facebook by remember { mutableStateOf("") }
+    var mensaje by remember { mutableStateOf(DatosNegocio().mensaje) }
+    var instagram by remember { mutableStateOf(PUMA_INSTAGRAM) }
+    var facebook by remember { mutableStateOf(PUMA_FACEBOOK) }
     var tiktok by remember { mutableStateOf("") }
     var aviso by remember { mutableStateOf("") }
     var guardando by remember { mutableStateOf(false) }
@@ -54,8 +57,8 @@ fun BusinessSettingsScreen(volver: () -> Unit) {
                     direccion = documento.getString("direccion").orEmpty()
                     telefono = documento.getString("telefono").orEmpty()
                     mensaje = documento.getString("mensaje") ?: mensaje
-                    instagram = documento.getString("instagram").orEmpty()
-                    facebook = documento.getString("facebook").orEmpty()
+                    instagram = documento.getString("instagram").orEmpty().ifBlank { PUMA_INSTAGRAM }
+                    facebook = documento.getString("facebook").orEmpty().ifBlank { PUMA_FACEBOOK }
                     tiktok = documento.getString("tiktok").orEmpty()
                 }
             }
@@ -63,13 +66,13 @@ fun BusinessSettingsScreen(volver: () -> Unit) {
     }
 
     LazyColumn(
-        Modifier.fillMaxSize().background(Color(0xFF0D0D0D)).padding(22.dp),
+        Modifier.fillMaxSize().background(PumaPalette.Background).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            TextButton(onClick = volver) { Text("← Volver al panel", color = Color(0xFFD4AF37)) }
-            Text("Mi barbería", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Text("Configura la información que verá el cliente.", color = Color.LightGray)
+            TextButton(onClick = volver) { Text("← Volver", color = PumaPalette.Accent) }
+            Text("Mi barbería", color = PumaPalette.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Text("Configura la información que verá el cliente.", color = PumaPalette.Muted)
             OutlinedTextField(
                 value = direccion,
                 onValueChange = { direccion = it },
@@ -116,9 +119,9 @@ fun BusinessSettingsScreen(volver: () -> Unit) {
                     }
                 },
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD4AF37), contentColor = Color.Black)
+                colors = ButtonDefaults.buttonColors(containerColor = PumaPalette.Primary, contentColor = PumaPalette.OnPrimary)
             ) { Text(if (guardando) "GUARDANDO…" else "GUARDAR INFORMACIÓN") }
-            if (aviso.isNotBlank()) Text(aviso, color = Color(0xFFD4AF37), modifier = Modifier.padding(top = 10.dp))
+            if (aviso.isNotBlank()) Text(aviso, color = PumaPalette.Accent, modifier = Modifier.padding(top = 10.dp))
         }
     }
 }

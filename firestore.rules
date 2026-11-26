@@ -97,10 +97,50 @@ service cloud.firestore {
         && serviceData.precio is number
         && serviceData.precio > 0
         && durationMinutes is int
-        && durationMinutes >= 30
+        && durationMinutes >= 15
         && durationMinutes <= 105
         && durationMinutes % 15 == 0
         && serviceData.activo is bool;
+    }
+
+    // Catalog writes validate price/duration; bookings read authoritative values.
+    function matchesCatalog(d, item, index) {
+      return index >= d.servicioIds.size() || (item.activo == true && item.nombre == d.serviciosSeleccionados[index]);
+    }
+
+    function validBasketValues(d, ids) {
+      let count = ids.size();
+      let a = count > 0 ? get(/databases/$(database)/documents/servicios/$(ids[0])).data : {'precio': 0, 'duracionMinutos': 0};
+      let b = count > 1 ? get(/databases/$(database)/documents/servicios/$(ids[1])).data : {'precio': 0, 'duracionMinutos': 0};
+      let c = count > 2 ? get(/databases/$(database)/documents/servicios/$(ids[2])).data : {'precio': 0, 'duracionMinutos': 0};
+      let e = count > 3 ? get(/databases/$(database)/documents/servicios/$(ids[3])).data : {'precio': 0, 'duracionMinutos': 0};
+      let f = count > 4 ? get(/databases/$(database)/documents/servicios/$(ids[4])).data : {'precio': 0, 'duracionMinutos': 0};
+      let g = count > 5 ? get(/databases/$(database)/documents/servicios/$(ids[5])).data : {'precio': 0, 'duracionMinutos': 0};
+      let h = count > 6 ? get(/databases/$(database)/documents/servicios/$(ids[6])).data : {'precio': 0, 'duracionMinutos': 0};
+      let minutes = a.get('duracionMinutos', 30) + b.get('duracionMinutos', 30) + c.get('duracionMinutos', 30) + e.get('duracionMinutos', 30) + f.get('duracionMinutos', 30) + g.get('duracionMinutos', 30) + h.get('duracionMinutos', 30);
+      let price = a.precio + b.precio + c.precio + e.precio + f.precio + g.precio + h.precio;
+      return (count <= 0 || (a.activo == true && a.nombre == d.serviciosSeleccionados[0]))
+        && (count <= 1 || (b.activo == true && b.nombre == d.serviciosSeleccionados[1]))
+        && (count <= 2 || (c.activo == true && c.nombre == d.serviciosSeleccionados[2]))
+        && (count <= 3 || (e.activo == true && e.nombre == d.serviciosSeleccionados[3]))
+        && (count <= 4 || (f.activo == true && f.nombre == d.serviciosSeleccionados[4]))
+        && (count <= 5 || (g.activo == true && g.nombre == d.serviciosSeleccionados[5]))
+        && (count <= 6 || (h.activo == true && h.nombre == d.serviciosSeleccionados[6]))
+        && d.duracionMinutos == (minutes < 15 ? 15 : minutes)
+        && d.servicioPrecio == price && d.precioTotalSolicitado == price;
+    }
+
+    function validBasket() {
+      let d = request.resource.data;
+      let ids = d.servicioIds;
+      return ids is list && ids.size() >= 1 && ids.size() <= 7
+        && ids.toSet().size() == ids.size()
+        && d.serviciosSeleccionados is list && d.serviciosSeleccionados.size() == ids.size()
+        && d.servicioId == ids[0] && d.servicioNombre is string
+        && d.servicioNombre.size() > 0 && d.servicioNombre.size() <= 800
+        && d.corteNombre == d.servicioNombre && d.servicioNombre == d.serviciosSeleccionados.join(' + ')
+        && d.precioEstado == 'definido'
+        && validBasketValues(d, ids);
     }
 
     function validAppointmentService() {
@@ -143,55 +183,40 @@ service cloud.firestore {
     }
 
     function validDateAndTimeLabels() {
-      let local = limaTimestamp(request.resource.data.inicio);
-      let dateText = request.resource.data.get('fecha', '');
-      let timeText = request.resource.data.get('hora', '');
-      let dateParts = dateText.split('/');
-      let timeParts = timeText.split(':');
-      return dateText.matches('^(0[1-9]|[12][0-9]|3[01])/(0[1-9]|1[0-2])/[0-9]{4}$')
-        && timeText.matches('^([01][0-9]|2[0-3]):(00|15|30|45)$')
-        && request.resource.data.get('horaVisible', '').matches(
-          '^(0?[1-9]|1[0-2]):[0-5][0-9] (AM|PM)$'
-        )
-        && int(dateParts[0]) == local.day()
-        && int(dateParts[1]) == local.month()
-        && int(dateParts[2]) == local.year()
-        && int(timeParts[0]) == local.hours()
-        && int(timeParts[1]) == local.minutes()
-        && local.seconds() == 0
-        && local.nanos() == 0;
+      let d = request.resource.data;
+      let local = limaTimestamp(d.inicio);
+      let hour = local.hours();
+      let minute = twoDigits(local.minutes());
+      return d.fecha == twoDigits(local.day()) + '/' + twoDigits(local.month()) + '/' + string(local.year())
+        && d.hora == twoDigits(hour) + ':' + minute
+        && local.minutes() % 15 == 0 && local.seconds() == 0 && local.nanos() == 0
+        && d.horaVisible == string(hour % 12 == 0 ? 12 : hour % 12)
+          + ':' + minute + (hour < 12 ? ' AM' : ' PM');
     }
 
     function validConfiguredSchedule(schedule, localStart, localEnd) {
       let opening = schedule.get('apertura', '');
       let closing = schedule.get('cierre', '');
-      let openParts = opening.split(':');
-      let closeParts = closing.split(':');
-      let openMinutes = int(openParts[0]) * 60 + int(openParts[1]);
-      let closeMinutes = int(closeParts[0]) * 60 + int(closeParts[1]);
-      let startMinutes = localStart.hours() * 60 + localStart.minutes();
-      let endMinutes = localEnd.hours() * 60 + localEnd.minutes();
-      // Timestamp.dayOfWeek(): lunes=1...domingo=7. Android Calendar:
-      // domingo=1...sábado=7, que es el formato guardado por la aplicación.
-      let calendarDay = localStart.dayOfWeek() == 7 ? 1 : localStart.dayOfWeek() + 1;
+      let openValue = int(opening.replace(':', ''));
+      let closeValue = int(closing.replace(':', ''));
+      let calendarDay = localStart.dayOfWeek() % 7 + 1;
+      // HHmm integers preserve ordering; validate the complete format first.
       return opening.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
         && closing.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
         && schedule.get('diasAbiertos', []) is list
         && schedule.get('diasAbiertos', []).hasAny([calendarDay])
-        && openMinutes < closeMinutes
-        && startMinutes >= openMinutes
-        && endMinutes <= closeMinutes;
+        && openValue < closeValue
+        && localStart.hours() * 100 + localStart.minutes() >= openValue
+        && localEnd.hours() * 100 + localEnd.minutes() <= closeValue;
     }
 
     function validBusinessSchedule() {
-      let localStart = limaTimestamp(request.resource.data.inicio);
-      let localEnd = limaTimestamp(request.resource.data.fin);
-      let startMinutes = localStart.hours() * 60 + localStart.minutes();
-      let endMinutes = localEnd.hours() * 60 + localEnd.minutes();
-      // Todos los días, de 8:00 AM a 10:00 PM (hora de Lima).
-      return localStart.date() == localEnd.date()
-        && startMinutes >= 8 * 60
-        && endMinutes <= 22 * 60;
+      let path = /databases/$(database)/documents/configuracion/horarios;
+      let start = limaTimestamp(request.resource.data.inicio);
+      let end = limaTimestamp(request.resource.data.fin);
+      return start.date() == end.date() && (exists(path)
+        ? validConfiguredSchedule(get(path).data, start, end)
+        : (start.hours() >= 8 && end.hours() * 60 + end.minutes() <= 22 * 60));
     }
 
     function validSlotIdAt(index) {
@@ -211,40 +236,20 @@ service cloud.firestore {
         && slot.barberoUid == request.resource.data.barberoUid
         && slot.reservadoPor == request.resource.data.clienteUid
         && slot.inicioSlot == request.resource.data.inicio + duration.value(index * 15, 'm')
-        && validSlotIdAt(index);
+;
     }
 
     function validAppointmentTiming() {
-      return request.resource.data.clienteUid is string
-        && request.resource.data.clienteUid.size() > 0
-        && request.resource.data.clienteNombre is string
-        && request.resource.data.clienteNombre.size() > 0
-        && request.resource.data.clienteNombre.size() <= 100
-        && request.resource.data.clienteCorreo is string
-        && request.resource.data.inicio is timestamp
-        && request.resource.data.fin is timestamp
-        && request.resource.data.inicio > request.time
-        && request.resource.data.duracionMinutos is int
-        && request.resource.data.duracionMinutos >= 30
-        && request.resource.data.duracionMinutos <= 105
-        && request.resource.data.duracionMinutos % 15 == 0
-        && request.resource.data.fin == request.resource.data.inicio
-          + duration.value(request.resource.data.duracionMinutos, 'm')
-        && validDateAndTimeLabels()
-        && validBusinessSchedule()
-        && request.resource.data.slotIds is list
-        && request.resource.data.slotIds.size() == request.resource.data.duracionMinutos / 15
-        && request.resource.data.slotIds.size() >= 2
-        && request.resource.data.slotIds.size() <= 7
-        && request.resource.data.slotIds.toSet().size() == request.resource.data.slotIds.size()
-        && validSlotIdAt(0)
-        && validSlotIdAt(1)
-        && (request.resource.data.slotIds.size() <= 2 || validSlotIdAt(2))
-        && (request.resource.data.slotIds.size() <= 3 || validSlotIdAt(3))
-        && (request.resource.data.slotIds.size() <= 4 || validSlotIdAt(4))
-        && (request.resource.data.slotIds.size() <= 5 || validSlotIdAt(5))
-        && (request.resource.data.slotIds.size() <= 6 || validSlotIdAt(6))
-        && (request.resource.data.slotIds.size() <= 7 || validSlotIdAt(7));
+      let d = request.resource.data;
+      return d.clienteUid is string && d.clienteUid.size() > 0
+        && d.clienteNombre is string && d.clienteNombre.size() > 0 && d.clienteNombre.size() <= 100
+        && d.clienteCorreo is string && d.inicio is timestamp && d.fin is timestamp
+        && d.inicio > request.time && d.duracionMinutos is int
+        && d.duracionMinutos >= 15 && d.duracionMinutos <= 105 && d.duracionMinutos % 15 == 0
+        && d.fin == d.inicio + duration.value(d.duracionMinutos, 'm')
+        && validDateAndTimeLabels() && validBusinessSchedule()
+        && d.slotIds is list && d.slotIds.size() == d.duracionMinutos / 15
+        && d.slotIds.toSet().size() == d.slotIds.size();
     }
 
     function validAppointmentTimingAndSlots(citaId) {
@@ -252,7 +257,7 @@ service cloud.firestore {
       // se valida dentro del límite de lecturas de una operación de reglas.
       return validAppointmentTiming()
         && validBookingSlotAt(0, citaId)
-        && validBookingSlotAt(1, citaId)
+        && (request.resource.data.slotIds.size() <= 1 || validBookingSlotAt(1, citaId))
         && (request.resource.data.slotIds.size() <= 2 || validBookingSlotAt(2, citaId))
         && (request.resource.data.slotIds.size() <= 3 || validBookingSlotAt(3, citaId))
         && (request.resource.data.slotIds.size() <= 4 || validBookingSlotAt(4, citaId))
@@ -260,14 +265,21 @@ service cloud.firestore {
         && (request.resource.data.slotIds.size() <= 6 || validBookingSlotAt(6, citaId));
     }
 
+    function validFirstBookingSlot(citaId, d) {
+      let path = /databases/$(database)/documents/disponibilidad/$(d.slotIds[0]);
+      let slot = getAfter(path).data;
+      return existsAfter(path) && slot.activo == true && slot.citaId == citaId
+        && slot.barberoUid == d.barberoUid && slot.reservadoPor == d.clienteUid
+        && slot.inicioSlot == d.inicio;
+    }
+
     function validBookedAppointment(citaId) {
-      // Cada bloque de disponibilidad se valida por separado en /disponibilidad.
-      // Aquí validamos los datos, el horario y el barbero. Evitar la lectura
-      // circular de todos los bloques permite que Firestore autorice la
-      // transacción completa sin superar su límite de comprobaciones.
+      let d = request.resource.data;
+      let barber = get(/databases/$(database)/documents/usuarios/$(d.barberoUid)).data;
       return validAppointmentTiming()
-        && isBookableBarber(request.resource.data.barberoUid)
-        && selectedBarberMatches();
+        && (barber.rol == 'dueno' || (barber.rol == 'barbero' && barber.activo == true))
+        && d.barberoNombre == barber.nombre && d.barberoCorreo == barber.correo
+        && validFirstBookingSlot(citaId, d);
     }
 
     function previousSlotHandledAt(index, citaId) {
@@ -297,10 +309,12 @@ service cloud.firestore {
     }
 
     function validUpdatedAppointmentTimingAndSlots(citaId) {
-      let oldSlots = resource.data.get('slotIds', []);
-      return validAppointmentTiming()
-        && allPreviousSlotsHandled(citaId)
-        && (oldSlots.size() >= 8 || validBookingSlotAt(0, citaId));
+      let timingUnchanged = !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+        'fecha', 'hora', 'horaVisible', 'inicio', 'fin', 'duracionMinutos', 'slotIds', 'barberoUid'
+      ]);
+      return timingUnchanged
+        ? (request.resource.data.inicio > request.time && validBookingSlotAt(0, citaId))
+        : (validAppointmentTiming() && allPreviousSlotsHandled(citaId) && validBookingSlotAt(0, citaId));
     }
 
     function validUpdatedBookedAppointment(citaId) {
@@ -415,34 +429,26 @@ service cloud.firestore {
         );
     }
 
+    function nextSlotMatches(cita, index, citaId) {
+      let next = getAfter(/databases/$(database)/documents/disponibilidad/$(cita.slotIds[index])).data;
+      return next.activo == true && next.citaId == citaId && next.barberoUid == cita.barberoUid
+        && next.reservadoPor == cita.clienteUid
+        && next.inicioSlot == cita.inicio + duration.value(index * 15, 'm');
+    }
+
     function validSlotActivation(slotId) {
-      let citaId = request.resource.data.citaId;
-      let cita = getAfter(/databases/$(database)/documents/citas/$(citaId)).data;
-      return existsAfter(/databases/$(database)/documents/citas/$(citaId))
-        && request.resource.data.activo == true
-        && request.resource.data.inicioSlot is timestamp
-        && cita.estado in ['pendiente', 'confirmada']
-        && cita.slotIds is list
-        && cita.slotIds.size() >= 2
-        && cita.slotIds.size() <= 8
-        && slotId == expectedSlotId(request.resource.data.barberoUid, request.resource.data.inicioSlot)
-        && (
-          (cita.slotIds.size() > 0 && cita.slotIds[0] == slotId && request.resource.data.inicioSlot == cita.inicio)
-          || (cita.slotIds.size() > 1 && cita.slotIds[1] == slotId && request.resource.data.inicioSlot == cita.inicio + duration.value(15, 'm'))
-          || (cita.slotIds.size() > 2 && cita.slotIds[2] == slotId && request.resource.data.inicioSlot == cita.inicio + duration.value(30, 'm'))
-          || (cita.slotIds.size() > 3 && cita.slotIds[3] == slotId && request.resource.data.inicioSlot == cita.inicio + duration.value(45, 'm'))
-          || (cita.slotIds.size() > 4 && cita.slotIds[4] == slotId && request.resource.data.inicioSlot == cita.inicio + duration.value(60, 'm'))
-          || (cita.slotIds.size() > 5 && cita.slotIds[5] == slotId && request.resource.data.inicioSlot == cita.inicio + duration.value(75, 'm'))
-          || (cita.slotIds.size() > 6 && cita.slotIds[6] == slotId && request.resource.data.inicioSlot == cita.inicio + duration.value(90, 'm'))
-          || (cita.slotIds.size() > 7 && cita.slotIds[7] == slotId && request.resource.data.inicioSlot == cita.inicio + duration.value(105, 'm'))
-        )
-        && request.resource.data.barberoUid == cita.barberoUid
-        && request.resource.data.reservadoPor == cita.clienteUid
-        && (
-          isOwner()
-          || (signedIn() && request.auth.uid == cita.clienteUid)
-          || (isActiveBarber() && request.auth.uid == cita.barberoUid)
-        );
+      let d = request.resource.data;
+      let cita = getAfter(/databases/$(database)/documents/citas/$(d.citaId)).data;
+      let offset = (d.inicioSlot.toMillis() - cita.inicio.toMillis()) / 900000;
+      let index = int(offset);
+      return signedIn() && d.activo == true && d.inicioSlot is timestamp
+        && cita.estado in ['pendiente', 'confirmada'] && cita.slotIds.size() >= 1 && cita.slotIds.size() <= 7
+        && index == offset && index >= 0 && index < cita.slotIds.size()
+        && cita.slotIds[index] == slotId && slotId == expectedSlotId(d.barberoUid, d.inicioSlot)
+        && d.barberoUid == cita.barberoUid && d.reservadoPor == cita.clienteUid
+        && (index == cita.slotIds.size() - 1 || nextSlotMatches(cita, index + 1, d.citaId))
+        && (request.auth.uid == cita.clienteUid || isOwner()
+          || (request.auth.uid == cita.barberoUid && isActiveBarber()));
     }
 
     function validSlotRelease(slotId) {
@@ -463,6 +469,15 @@ service cloud.firestore {
         );
     }
 
+    function validSaleReceipt(ventaId) {
+      let d = request.resource.data;
+      return d.metodo != 'Yape' || (
+        d.numeroOperacion is string && d.numeroOperacion.matches('^[0-9]{5,30}$')
+        && d.comprobanteDisponible == true
+        && existsAfter(/databases/$(database)/documents/ventas/$(ventaId)/comprobantes/pago)
+      );
+    }
+
     match /usuarios/{userId} {
       allow get: if signedIn() && (request.auth.uid == userId || isOwner());
       allow list: if isOwner() || (
@@ -476,6 +491,16 @@ service cloud.firestore {
         validSelfProfileUpdate(userId)
       );
       allow delete: if isOwner();
+    }
+
+    match /usuarios/{userId}/dispositivos/{deviceId} {
+      allow read, delete: if signedIn() && request.auth.uid == userId;
+      allow create, update: if signedIn() && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['token', 'plataforma', 'actualizadoEn'])
+        && request.resource.data.token is string && request.resource.data.token.size() > 0
+        && request.resource.data.token.size() <= 4096
+        && request.resource.data.plataforma == 'android'
+        && request.resource.data.actualizadoEn == request.time;
     }
 
     match /servicios/{servicioId} {
@@ -502,7 +527,7 @@ service cloud.firestore {
         && request.resource.data.clienteCorreo == request.auth.token.email
         && request.resource.data.estado == 'pendiente'
         && validBookedAppointment(citaId)
-        && validAppointmentService()
+        && (request.resource.data.keys().hasAny(['servicioIds']) ? validBasket() : validAppointmentService())
       ) || validDirectAppointment();
       allow update: if validOwnerAppointmentUpdate(citaId)
         || validBarberAppointmentUpdate(citaId)
@@ -520,7 +545,7 @@ service cloud.firestore {
     match /ventas/{ventaId} {
       allow read: if isOwner()
         || (isActiveBarber() && resource.data.barberoUid == request.auth.uid);
-      allow create: if isOwner() || (
+      allow create: if validSaleReceipt(ventaId) && (isOwner() || (
         isActiveBarber()
         && request.resource.data.tipo == 'servicio'
         && request.resource.data.barberoUid == request.auth.uid
@@ -541,9 +566,22 @@ service cloud.firestore {
           >= request.resource.data.monto * request.resource.data.porcentajeComision / 100 - 0.01
         && request.resource.data.comisionMonto
           <= request.resource.data.monto * request.resource.data.porcentajeComision / 100 + 0.01
-      );
+      ));
       allow update: if false;
       allow delete: if isOwner();
+
+      match /comprobantes/{comprobanteId} {
+        allow read: if isOwner() || (isActiveBarber()
+          && get(/databases/$(database)/documents/ventas/$(ventaId)).data.barberoUid == request.auth.uid);
+        allow create: if comprobanteId == 'pago' && (isOwner() || isActiveBarber())
+          && request.resource.data.keys().hasOnly(['imagen', 'mime', 'creadoEn'])
+          && request.resource.data.imagen is bytes && request.resource.data.imagen.size() > 0
+          && request.resource.data.imagen.size() <= 250000 && request.resource.data.mime == 'image/jpeg'
+          && request.resource.data.creadoEn == request.time
+          && getAfter(/databases/$(database)/documents/ventas/$(ventaId)).data.metodo == 'Yape'
+          && (isOwner() || getAfter(/databases/$(database)/documents/ventas/$(ventaId)).data.barberoUid == request.auth.uid);
+        allow update, delete: if false;
+      }
     }
 
     match /clientesFidelidad/{fidelidadId} {

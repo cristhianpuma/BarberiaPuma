@@ -140,7 +140,7 @@ fun AppointmentManagementScreen(volver: () -> Unit) {
             check(inicio != null) { "FECHA_INVALIDA" }
             check(inicio.after(Date())) { "FECHA_PASADA" }
             val duracion = citaActual.getLong("duracionMinutos") ?: 30L
-            check(duracion in 30L..105L && duracion % 15L == 0L) { "DURACION_INVALIDA" }
+            check(duracion in 15L..105L && duracion % 15L == 0L) { "DURACION_INVALIDA" }
             val clienteUid = citaActual.getString("clienteUid").orEmpty()
             check(clienteUid.isNotBlank()) { "CLIENTE_INVALIDO" }
             val slotsActuales = (citaActual.get("slotIds") as? List<*>)
@@ -233,44 +233,44 @@ fun AppointmentManagementScreen(volver: () -> Unit) {
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(Color(0xFF0D0D0D)).padding(22.dp),
+        modifier = Modifier.fillMaxSize().background(PumaPalette.Background).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            TextButton(onClick = volver) { Text("← Volver al panel", color = Color(0xFFD4AF37)) }
-            Text("Administrar citas", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Text("Consulta y actualiza las reservas.", color = Color.LightGray)
+            TextButton(onClick = volver) { Text("← Volver", color = PumaPalette.Accent) }
+            Text("Administrar citas", color = PumaPalette.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Text("Consulta y actualiza las reservas.", color = PumaPalette.Muted)
             Spacer(Modifier.height(12.dp))
         }
         if (cargando) {
-            item { Column(Modifier.fillMaxWidth().padding(30.dp), horizontalAlignment = Alignment.CenterHorizontally) { CircularProgressIndicator(color = Color(0xFFD4AF37)) } }
+            item { Column(Modifier.fillMaxWidth().padding(30.dp), horizontalAlignment = Alignment.CenterHorizontally) { CircularProgressIndicator(color = PumaPalette.Accent) } }
         } else if (citas.isEmpty()) {
-            item { Text("Todavía no hay citas registradas.", color = Color.LightGray, modifier = Modifier.padding(24.dp)) }
+            item { Text("Todavía no hay citas registradas.", color = PumaPalette.Muted, modifier = Modifier.padding(24.dp)) }
         } else {
             items(citas, key = { it.id }) { cita ->
                 Column(
-                    Modifier.fillMaxWidth().background(Color(0xFF1A1A1A), RoundedCornerShape(16.dp)).padding(18.dp)
+                    Modifier.fillMaxWidth().background(PumaPalette.Surface, RoundedCornerShape(16.dp)).padding(18.dp)
                 ) {
-                    Text(nombreCorteParaMostrar(cita.corteNombre.ifBlank { cita.servicioNombre }), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    if (cita.corteNombre.isNotBlank()) Text("Corte: ${nombreCorteParaMostrar(cita.corteNombre)}", color = Color.White)
-                    Text("${cita.fecha} · ${horaParaMostrar(cita.horaVisible, cita.hora)}", color = Color(0xFFD4AF37))
-                    if (cita.creadoEnMillis > 0L) Text("Reservada el ${fechaHoraVisibleEnLima(cita.creadoEnMillis)}", color = Color.LightGray)
-                    Text(cita.clienteNombre, color = Color.White)
-                    Text(cita.clienteCorreo, color = Color.LightGray)
-                    Text("Estado: ${cita.estado}", color = Color.LightGray, modifier = Modifier.padding(top = 8.dp))
-                    if (cita.barberoNombre.isNotBlank()) Text("Barbero: ${cita.barberoNombre}", color = Color(0xFFD4AF37))
+                    Text(nombreCorteParaMostrar(cita.corteNombre.ifBlank { cita.servicioNombre }), color = PumaPalette.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+
+                    Text("${cita.fecha} · ${horaParaMostrar(cita.horaVisible, cita.hora)}", color = PumaPalette.Accent)
+                    if (cita.creadoEnMillis > 0L) Text("Reservada el ${fechaHoraVisibleEnLima(cita.creadoEnMillis)}", color = PumaPalette.Muted)
+                    Text(cita.clienteNombre, color = PumaPalette.Text)
+                    Text(cita.clienteCorreo, color = PumaPalette.Muted)
+                    Text("Estado: ${cita.estado}", color = PumaPalette.Muted, modifier = Modifier.padding(top = 8.dp))
+                    if (cita.barberoNombre.isNotBlank()) Text("Barbero: ${cita.barberoNombre}", color = PumaPalette.Accent)
                     if (cita.estado == "pendiente" || cita.estado == "confirmada") {
                         Text(
                             if (cita.estado == "pendiente") "Asignar y confirmar con:" else "Cambiar barbero:",
-                            color = Color.White,
+                            color = PumaPalette.Text,
                             modifier = Modifier.padding(top = 10.dp)
                         )
-                        if (barberos.isEmpty()) Text("No hay barberos activos.", color = Color.LightGray)
+                        if (barberos.isEmpty()) Text("No hay barberos activos.", color = PumaPalette.Muted)
                         barberos.forEach { barbero ->
                             Button(
                                 enabled = procesandoId == null && !(cita.estado == "confirmada" && barbero.uid == cita.barberoUid),
                                 onClick = { asignarYConfirmar(cita, barbero) },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD4AF37), contentColor = Color.Black),
+                                colors = ButtonDefaults.buttonColors(containerColor = PumaPalette.Primary, contentColor = PumaPalette.OnPrimary),
                                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                             ) { Text(if (barbero.uid == cita.barberoUid) "${barbero.nombre.uppercase()} · ACTUAL" else barbero.nombre.uppercase()) }
                         }
@@ -303,13 +303,13 @@ fun AppointmentManagementScreen(volver: () -> Unit) {
                             enabled = procesandoId == null,
                             onClick = { citaPendienteCancelar = cita },
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF555555))
+                            colors = ButtonDefaults.buttonColors(containerColor = PumaPalette.SurfaceAlt, contentColor = PumaPalette.Text)
                         ) { Text("CANCELAR CITA") }
                     }
                 }
             }
         }
-        if (mensaje.isNotBlank()) item { Text(mensaje, color = Color(0xFFFF8A80)) }
+        if (mensaje.isNotBlank()) item { Text(mensaje, color = PumaPalette.Error) }
     }
 }
 

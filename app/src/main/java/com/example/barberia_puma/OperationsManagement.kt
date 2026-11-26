@@ -51,7 +51,7 @@ fun OperationsManagementScreen(modo: String, volver: () -> Unit) {
                     database.collection("gastos").document(gasto.id).delete()
                         .addOnSuccessListener { mensaje = "Gasto eliminado."; gastoEliminar = null }
                         .addOnFailureListener { mensaje = "No se pudo eliminar el gasto." }
-                }) { Text("Eliminar", color = Color(0xFFFF8A80)) }
+                }) { Text("Eliminar", color = PumaPalette.Error) }
             },
             dismissButton = { TextButton(onClick = { gastoEliminar = null }) { Text("Cancelar") } }
         )
@@ -86,17 +86,17 @@ fun OperationsManagementScreen(modo: String, volver: () -> Unit) {
 
     val totalGastos = gastos.sumOf { it.monto }
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(Color(0xFF0D0D0D)).padding(22.dp),
+        modifier = Modifier.fillMaxSize().background(PumaPalette.Background).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            TextButton(onClick = volver) { Text("← Volver al panel", color = Color(0xFFD4AF37)) }
-            Text("Gastos", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Text("Registra los egresos de la barbería.", color = Color.LightGray)
+            TextButton(onClick = volver) { Text("← Volver", color = PumaPalette.Accent) }
+            Text("Gastos", color = PumaPalette.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Text("Registra los egresos de la barbería.", color = PumaPalette.Muted)
             Button(
                 onClick = { nuevoGasto = true },
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD4AF37), contentColor = Color.Black)
+                colors = ButtonDefaults.buttonColors(containerColor = PumaPalette.Primary, contentColor = PumaPalette.OnPrimary)
             ) { Text("NUEVO GASTO") }
         }
         item {
@@ -105,15 +105,15 @@ fun OperationsManagementScreen(modo: String, volver: () -> Unit) {
                 "Servicios cobrados: S/ ${"%.2f".format(totalServicios)}\nGastos: S/ ${"%.2f".format(totalGastos)}\nGanancia neta: S/ ${"%.2f".format(totalServicios - totalGastos)}"
             )
         }
-        if (gastos.isEmpty()) item { Text("Todavía no hay gastos registrados.", color = Color.LightGray, modifier = Modifier.padding(24.dp)) }
+        if (gastos.isEmpty()) item { Text("Todavía no hay gastos registrados.", color = PumaPalette.Muted, modifier = Modifier.padding(24.dp)) }
         else items(gastos, key = { it.id }) { gasto ->
-            Column(Modifier.fillMaxWidth().background(Color(0xFF1A1A1A), RoundedCornerShape(16.dp)).padding(18.dp)) {
-                Text(gasto.concepto, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                Text("S/ ${"%.2f".format(gasto.monto)}", color = Color(0xFFD4AF37))
-                TextButton(onClick = { gastoEliminar = gasto }) { Text("Eliminar", color = Color(0xFFFF8A80)) }
+            Column(Modifier.fillMaxWidth().background(PumaPalette.Surface, RoundedCornerShape(16.dp)).padding(18.dp)) {
+                Text(gasto.concepto, color = PumaPalette.Text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("S/ ${"%.2f".format(gasto.monto)}", color = PumaPalette.Accent)
+                TextButton(onClick = { gastoEliminar = gasto }) { Text("Eliminar", color = PumaPalette.Error) }
             }
         }
-        if (mensaje.isNotBlank()) item { Text(mensaje, color = Color(0xFFD4AF37)) }
+        if (mensaje.isNotBlank()) item { Text(mensaje, color = PumaPalette.Accent) }
     }
 }
 
@@ -129,7 +129,7 @@ private fun GastoDialog(guardando: Boolean, cerrar: () -> Unit, guardar: (String
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(concepto, { concepto = it }, label = { Text("Concepto") })
                 OutlinedTextField(monto, { monto = it }, label = { Text("Monto") })
-                if (error.isNotBlank()) Text(error, color = Color(0xFFFF8A80))
+                if (error.isNotBlank()) Text(error, color = PumaPalette.Error)
             }
         },
         confirmButton = {
@@ -148,8 +148,8 @@ private fun GastoDialog(guardando: Boolean, cerrar: () -> Unit, guardar: (String
 
 @Composable
 private fun SummaryCard(titulo: String, detalle: String) {
-    Column(Modifier.fillMaxWidth().background(Color(0xFF1A1A1A), RoundedCornerShape(16.dp)).padding(18.dp)) {
-        Text(titulo, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Text(detalle, color = Color(0xFFD4AF37), modifier = Modifier.padding(top = 6.dp))
+    Column(Modifier.fillMaxWidth().background(PumaPalette.Surface, RoundedCornerShape(16.dp)).padding(18.dp)) {
+        Text(titulo, color = PumaPalette.Text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text(detalle, color = PumaPalette.Accent, modifier = Modifier.padding(top = 6.dp))
     }
 }

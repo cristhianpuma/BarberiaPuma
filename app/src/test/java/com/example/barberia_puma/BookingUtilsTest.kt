@@ -10,6 +10,27 @@ import java.util.Date
 
 class BookingUtilsTest {
 
+    @Test fun barbaDeQuinceMinutosSoloOcupaUnaFranja() {
+        val inicio = fechaHora("10/10/2026", "10:00")!!
+        val siguiente = fechaHora("10/10/2026", "10:15")!!
+        val slots = construirSlots("barbero", inicio, 15)
+        assertEquals(1, slots.size)
+        assertTrue(slots.intersect(construirSlots("barbero", siguiente, 15).toSet()).isEmpty())
+        assertTrue(citaCabeEnHorario("21:45", 15, "08:00", "22:00"))
+        assertFalse(citaCabeEnHorario("21:45", 30, "08:00", "22:00"))
+    }
+
+    @Test
+    fun proximaCitaPriorizaElHorarioSobreElOrdenDeRegistro() {
+        val cancelada = CitaBarberia(id = "cancelada", estado = "cancelada", inicioMillis = 1_100)
+        val pasada = CitaBarberia(id = "pasada", estado = "confirmada", inicioMillis = 900)
+        val pendiente = CitaBarberia(id = "pendiente", estado = "pendiente", inicioMillis = 1_200)
+        val confirmada = CitaBarberia(id = "confirmada", estado = "confirmada", inicioMillis = 1_300)
+        assertEquals(pendiente, listOf(confirmada, pasada, cancelada, pendiente).elegirProximaCita(1_000))
+        assertEquals(confirmada, listOf(pendiente, confirmada).elegirProximaCita(1_250))
+        assertNull(listOf(cancelada, pasada).elegirProximaCita(1_000))
+    }
+
     @Test
     fun convertirHora24A12_manejaMedianocheMediodiaYTarde() {
         assertEquals("12:00" to "AM", convertirHora24A12("00:00"))

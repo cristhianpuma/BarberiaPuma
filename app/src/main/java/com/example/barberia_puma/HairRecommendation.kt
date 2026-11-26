@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
-import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
@@ -36,41 +35,45 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.face.Face
-import com.google.mlkit.vision.face.FaceContour
-import com.google.mlkit.vision.face.FaceDetection
-import com.google.mlkit.vision.face.FaceDetectorOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import kotlin.math.abs
-
-data class CorteRecomendado(
-    val nombre: String,
-    val explicacion: String,
-    val imagen: Int
-)
 
 @Composable
 fun HairRecommendationScreen(volver: () -> Unit) {
+    var consentimiento by rememberSaveable { mutableStateOf(false) }
+    if (!consentimiento) {
+        PumaPhotoConsentScreen(onContinue = { consentimiento = true }, onBack = volver)
+        return
+    }
     val contexto = LocalContext.current
     val scope = rememberCoroutineScope()
     var fotoFrontal by remember { mutableStateOf<Bitmap?>(null) }
     var fotoLateral by remember { mutableStateOf<Bitmap?>(null) }
     var formaRostro by remember { mutableStateOf<String?>(null) }
     var perfilCabeza by remember { mutableStateOf<String?>(null) }
-    var recomendaciones by remember { mutableStateOf(emptyList<CorteRecomendado>()) }
+    var resultadoFrontal by remember { mutableStateOf<ResultadoFrente?>(null) }
+    var medidasLateral by remember { mutableStateOf<MedidasLateral?>(null) }
+    var textura by remember { mutableStateOf<TexturaCabello?>(null) }
+    var densidad by remember { mutableStateOf<DensidadCabello?>(null) }
+    var largo by remember { mutableStateOf<LargoCabello?>(null) }
+    var estilo by remember { mutableStateOf<PreferenciaEstilo?>(null) }
+    var laterales by remember { mutableStateOf<PreferenciaLaterales?>(null) }
+    var peinado by remember { mutableStateOf<PreferenciaPeinado?>(null) }
+    var casoId by remember { mutableStateOf(java.util.UUID.randomUUID().toString()) }
+    val cabello = if (textura != null && densidad != null && largo != null && estilo != null && laterales != null && peinado != null)
+        DatosCabello(textura!!, densidad!!, largo!!, estilo!!, laterales!!, peinado!!) else null
+    val recomendaciones = remember(resultadoFrontal, medidasLateral, cabello) {
+        if (resultadoFrontal != null && medidasLateral != null && cabello != null) sugerirCortes(resultadoFrontal!!.forma, cabello) else emptyList()
+    }
     var analizando by remember { mutableStateOf(false) }
     var mensajeFrontal by remember {
         mutableStateOf("Primero toma una foto mirando de frente.")
@@ -81,31 +84,8 @@ fun HairRecommendationScreen(volver: () -> Unit) {
     var uriFrontal by rememberSaveable { mutableStateOf<Uri?>(null) }
     var uriLateral by rememberSaveable { mutableStateOf<Uri?>(null) }
 
-    val detector = remember {
-        FaceDetection.getClient(
-            FaceDetectorOptions.Builder()
-                .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
-                .setContourMode(FaceDetectorOptions.CONTOUR_MODE_ALL)
-                .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
-                .setMinFaceSize(0.25f)
-                .build()
-        )
-    }
-
-    DisposableEffect(detector) {
-        onDispose { detector.close() }
-    }
-
-    fun actualizarRecomendaciones(
-        nuevaForma: String? = formaRostro,
-        nuevoPerfil: String? = perfilCabeza
-    ) {
-        recomendaciones = if (nuevaForma != null && nuevoPerfil != null) {
-            cortesPara(nuevaForma, nuevoPerfil)
-        } else {
-            emptyList()
-        }
-    }
+    val detector = remember { HairPhotoAnalyzer() }
+    DisposableEffect(detector) { onDispose { detector.close() } }
 
     fun analizarFrontal(bitmap: Bitmap) {
         analizando = true
@@ -113,83 +93,43 @@ fun HairRecommendationScreen(volver: () -> Unit) {
         fotoLateral = null
         formaRostro = null
         perfilCabeza = null
-        actualizarRecomendaciones(nuevaForma = null)
+        resultadoFrontal = null
+        medidasLateral = null
+        casoId = java.util.UUID.randomUUID().toString()
         mensajeFrontal = "Validando la toma frontal…"
-
-        detector.process(InputImage.fromBitmap(bitmap, 0))
-            .addOnSuccessListener { rostros ->
-                analizando = false
-                when {
-                    rostros.isEmpty() -> {
-                        mensajeFrontal =
-                            "No se detectó un rostro. Usa buena luz y acerca un poco la cámara."
-                    }
-                    rostros.size > 1 -> {
-                        mensajeFrontal = "Debe aparecer una sola persona en la foto frontal."
-                    }
-                    !esTomaFrontalValida(rostros.first()) -> {
-                        mensajeFrontal =
-                            "Mira directamente a la cámara y mantén la cabeza recta."
-                    }
-                    else -> {
-                        val resultado = clasificarRostro(rostros.first())
-                        formaRostro = resultado
-                        actualizarRecomendaciones(nuevaForma = resultado)
-                        mensajeFrontal =
-                            "Toma frontal válida. Forma facial aproximada: $resultado."
-                    }
-                }
-            }
-            .addOnFailureListener {
-                analizando = false
-                mensajeFrontal =
-                    "No se pudo analizar la toma frontal. Inténtalo nuevamente."
-            }
+        scope.launch {
+            try {
+                val resultado = detector.frontal(bitmap)
+                resultadoFrontal = resultado
+                formaRostro = resultado.forma.texto
+                mensajeFrontal = "Contorno medido. Forma facial aproximada: ${resultado.forma.texto}."
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                mensajeFrontal = error.message ?: "No se pudo analizar la foto. Inténtalo nuevamente."
+            } finally { analizando = false }
+        }
     }
 
     fun analizarLateral(bitmap: Bitmap) {
         analizando = true
         fotoLateral = bitmap
         perfilCabeza = null
-        actualizarRecomendaciones(nuevoPerfil = null)
-        mensajeLateral = "Validando la toma lateral…"
-
-        detector.process(InputImage.fromBitmap(bitmap, 0))
-            .addOnSuccessListener { rostros ->
-                analizando = false
-                when {
-                    rostros.isEmpty() -> {
-                        // ML Kit puede perder un rostro cuando el perfil es completo porque solo
-                        // queda visible un ojo. En este segundo paso la foto se acepta y se usa
-                        // un perfil equilibrado como valor neutro para no bloquear al usuario.
-                        val resultado = "Equilibrado"
-                        perfilCabeza = resultado
-                        actualizarRecomendaciones(nuevoPerfil = resultado)
-                        mensajeLateral = "Foto lateral aceptada."
-                    }
-                    rostros.size > 1 -> {
-                        mensajeLateral = "Debe aparecer una sola persona en la foto lateral."
-                    }
-                    !esTomaLateralValida(rostros.first()) -> {
-                        mensajeLateral =
-                            "Gira la cabeza hacia un lado, sin inclinarla, hasta mostrar claramente el perfil."
-                    }
-                    else -> {
-                        val resultado = clasificarPerfilCabeza(rostros.first())
-                        perfilCabeza = resultado
-                        actualizarRecomendaciones(nuevoPerfil = resultado)
-                        mensajeLateral =
-                            "Toma lateral válida. Perfil visible aproximado: $resultado."
-                    }
-                }
-            }
-            .addOnFailureListener {
-                analizando = false
-                mensajeLateral =
-                    "No se pudo analizar la toma lateral. Inténtalo nuevamente."
-            }
+        medidasLateral = null
+        casoId = java.util.UUID.randomUUID().toString()
+        mensajeLateral = "Validando los puntos visibles del perfil…"
+        scope.launch {
+            try {
+                medidasLateral = detector.lateral(bitmap)
+                perfilCabeza = "Vista lateral válida"
+                mensajeLateral = "Se distinguen ojo, nariz y boca. El barbero puede revisar el contorno lateral."
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                mensajeLateral = error.message ?: "No se pudo analizar la foto lateral. Inténtalo nuevamente."
+            } finally { analizando = false }
+        }
     }
-
     fun borrarTemporal(uri: Uri?) {
         if (uri != null) runCatching { contexto.contentResolver.delete(uri, null, null) }
     }
@@ -267,28 +207,29 @@ fun HairRecommendationScreen(volver: () -> Unit) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0D0D0D))
+            .background(PumaPalette.Background)
             .padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         item {
             TextButton(onClick = volver, modifier = Modifier.fillMaxWidth()) {
-                Text("← Volver al panel", color = Color(0xFFD4AF37))
+                Text("← Volver", color = PumaPalette.Accent)
             }
             Text(
-                "Recomendar corte con IA",
-                color = Color.White,
+                "Asesoría de cortes",
+                color = PumaPalette.Text,
                 fontSize = 29.sp,
                 fontWeight = FontWeight.Bold
             )
             Text(
                 when {
-                    formaRostro == null -> "Paso 1 de 2 · Foto frontal"
-                    perfilCabeza == null -> "Paso 2 de 2 · Foto lateral"
-                    else -> "Tus cortes recomendados"
+                    formaRostro == null -> "Paso 1 de 3 · Foto frontal"
+                    perfilCabeza == null -> "Paso 2 de 3 · Foto lateral"
+                    cabello == null -> "Paso 3 de 3 · Datos del cabello"
+                    else -> "Sugerencias para revisar"
                 },
-                color = Color(0xFFD4AF37),
+                color = PumaPalette.Accent,
                 fontSize = 17.sp
             )
             Spacer(Modifier.height(8.dp))
@@ -296,9 +237,9 @@ fun HairRecommendationScreen(volver: () -> Unit) {
                 when {
                     formaRostro == null -> "Mira de frente a la cámara. Cuando la foto sea válida, pasaremos al perfil."
                     perfilCabeza == null -> "Ahora gira la cabeza hacia un lado para completar el análisis."
-                    else -> "Compara las imágenes y elige el estilo que más te guste."
+                    else -> "Confirma los datos del cabello y revisa las sugerencias con el cliente."
                 },
-                color = Color.LightGray,
+                color = PumaPalette.Muted,
                 textAlign = TextAlign.Center
             )
         }
@@ -331,9 +272,9 @@ fun HairRecommendationScreen(volver: () -> Unit) {
             TarjetaToma(
                 numero = "2",
                 titulo = "FOTO LATERAL",
-                instruccion = "Gira la cabeza hacia un lado entre 40° y 70°. Mantén la mirada al frente y no inclines la cabeza.",
+                instruccion = "Gira hacia un lado aproximadamente 45° (entre 35° y 55°), sin inclinar la cabeza. Deben verse ojo, nariz y boca.",
                 foto = fotoLateral,
-                resultadoTitulo = "Perfil lateral visible",
+                resultadoTitulo = "Control de la toma lateral",
                 resultado = perfilCabeza,
                 mensaje = mensajeLateral,
                 analizando = analizando,
@@ -353,101 +294,43 @@ fun HairRecommendationScreen(volver: () -> Unit) {
 
         if (analizando) {
             item {
-                CircularProgressIndicator(color = Color(0xFFD4AF37))
+                CircularProgressIndicator(color = PumaPalette.Accent)
                 Text(
                     "Analizando la fotografía…",
-                    color = Color.LightGray,
+                    color = PumaPalette.Muted,
                     modifier = Modifier.padding(top = 8.dp)
                 )
             }
         }
 
-        if (formaRostro != null && perfilCabeza != null) {
+        if (resultadoFrontal != null && medidasLateral != null) {
             item {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(Color(0xFF1A1A1A), RoundedCornerShape(16.dp))
-                        .padding(18.dp)
-                ) {
-                    Text(
-                        "ANÁLISIS COMPLETO",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        "Rostro: $formaRostro",
-                        color = Color(0xFFD4AF37),
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(top = 8.dp)
-                    )
-                    Text(
-                        "Perfil lateral visible: $perfilCabeza",
-                        color = Color(0xFFD4AF37),
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
+                DatosCabelloFormulario(textura, densidad, largo, estilo, laterales, peinado,
+                    { textura = it }, { densidad = it }, { largo = it }, { estilo = it }, { laterales = it }, { peinado = it })
+            }
+            if (cabello != null) {
+                item {
+                    Text("Rostro aproximado: $formaRostro", color = PumaPalette.Accent, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Text("La sugerencia usa las proporciones frontales y los datos del cabello. La foto lateral se revisa con el barbero; no determina la forma del cráneo.", color = PumaPalette.Muted)
+                    Text("Son criterios orientativos pendientes de validación profesional, no un modelo entrenado con clientes.", color = PumaPalette.Muted, fontSize = 13.sp)
                 }
-            }
-            item {
-                Text(
-                    "CORTES RECOMENDADOS",
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            items(recomendaciones, key = { it.nombre }) { corte ->
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(Color(0xFF1A1A1A), RoundedCornerShape(16.dp))
-                        .padding(18.dp)
-                ) {
-                    Image(
-                        painter = painterResource(corte.imagen),
-                        contentDescription = "Ejemplo de ${corte.nombre}",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(230.dp),
-                        contentScale = ContentScale.Crop
-                    )
-                    Text(
-                        corte.nombre,
-                        color = Color.White,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(top = 12.dp)
-                    )
-                    Text(
-                        corte.explicacion,
-                        color = Color(0xFFD4AF37),
-                        modifier = Modifier.padding(top = 6.dp)
-                    )
+                items(recomendaciones, key = { it.nombre }) { corte ->
+                    TarjetaCorteSugerido(corte, principal = corte == recomendaciones.firstOrNull())
                 }
-            }
-            item {
-                Text(
-                    "Elige una de estas referencias y muéstrasela al barbero. Él puede ajustar el acabado a tu cabello.",
-                    color = Color.Gray,
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center
-                )
+                if (recomendaciones.isEmpty()) item {
+                    Text("No hay un corte compatible con esas preferencias y la longitud indicada. Revisa el largo con el cliente; no se sustituirá por un corte más rapado.", color = PumaPalette.Accent)
+                }
+                item {
+                    EvaluacionCortePanel(casoId, resultadoFrontal!!, medidasLateral!!, cabello, recomendaciones)
+                }
+            } else item {
+                Text("Completa los datos del cabello y las preferencias de estilo, costados y peinado para ver sugerencias compatibles.", color = PumaPalette.Muted)
             }
         } else if (formaRostro != null) {
-            item {
-                Text(
-                    "Completa la foto lateral para ver las imágenes recomendadas.",
-                    color = Color.Gray,
-                    textAlign = TextAlign.Center
-                )
-            }
+            item { Text("Completa la foto lateral para continuar.", color = PumaPalette.Muted) }
         }
     }
 }
-
 @Composable
 private fun TarjetaToma(
     numero: String,
@@ -465,21 +348,21 @@ private fun TarjetaToma(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color(0xFF1A1A1A), RoundedCornerShape(18.dp))
+            .background(PumaPalette.Surface, RoundedCornerShape(18.dp))
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
             "$numero. $titulo",
-            color = Color.White,
+            color = PumaPalette.Text,
             fontSize = 19.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.fillMaxWidth()
         )
         Text(
             instruccion,
-            color = Color.LightGray,
+            color = PumaPalette.Muted,
             textAlign = TextAlign.Center
         )
         foto?.let { bitmap ->
@@ -488,15 +371,15 @@ private fun TarjetaToma(
                 contentDescription = titulo,
                 modifier = Modifier
                     .size(220.dp)
-                    .background(Color.Black, RoundedCornerShape(16.dp)),
+                    .background(PumaPalette.SurfaceAlt, RoundedCornerShape(16.dp)),
                 contentScale = ContentScale.Crop
             )
         }
         resultado?.let {
-            Text(resultadoTitulo, color = Color.LightGray, fontSize = 13.sp)
+            Text(resultadoTitulo, color = PumaPalette.Muted, fontSize = 13.sp)
             Text(
                 it,
-                color = Color(0xFFD4AF37),
+                color = PumaPalette.Accent,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -506,8 +389,8 @@ private fun TarjetaToma(
             enabled = !analizando,
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFFD4AF37),
-                contentColor = Color.Black
+                containerColor = PumaPalette.Primary,
+                contentColor = PumaPalette.OnPrimary
             )
         ) {
             Text(textoCamara)
@@ -517,15 +400,15 @@ private fun TarjetaToma(
             enabled = !analizando,
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF303030),
-                contentColor = Color(0xFFD4AF37)
+                containerColor = PumaPalette.SurfaceAlt,
+                contentColor = PumaPalette.Accent
             )
         ) {
             Text(if (foto == null) "ELEGIR DE LA GALERÍA" else "CAMBIAR DESDE GALERÍA")
         }
         Text(
             mensaje,
-            color = if (resultado == null) Color.LightGray else Color(0xFFB9F6CA),
+            color = if (resultado == null) PumaPalette.Muted else PumaPalette.Success,
             fontSize = 13.sp,
             textAlign = TextAlign.Center
         )
@@ -542,7 +425,7 @@ private fun crearUriFoto(contexto: android.content.Context, tipo: String): Uri? 
     )
 }.getOrNull()
 
-private fun decodificarFoto(
+internal fun decodificarFoto(
     contentResolver: android.content.ContentResolver,
     uri: Uri
 ): Bitmap {
@@ -561,209 +444,43 @@ private fun decodificarFoto(
             }
         }
     } else {
-        @Suppress("DEPRECATION")
-        val original = MediaStore.Images.Media.getBitmap(contentResolver, uri)
-        val mayor = maxOf(original.width, original.height)
+        val limites = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri).use { android.graphics.BitmapFactory.decodeStream(it, null, limites) }
+        val opciones = android.graphics.BitmapFactory.Options().apply {
+            inSampleSize = 1
+            while (maxOf(limites.outWidth, limites.outHeight) / inSampleSize > 2560) inSampleSize *= 2
+        }
+        val original = contentResolver.openInputStream(uri).use {
+            android.graphics.BitmapFactory.decodeStream(it, null, opciones)
+        } ?: error("No se pudo leer la fotografía.")
+        val orientacion = contentResolver.openInputStream(uri).use {
+            if (it == null) 1 else runCatching { android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 1) }.getOrDefault(1)
+        }
+        val matriz = android.graphics.Matrix().apply {
+            when (orientacion) {
+                2 -> setScale(-1f, 1f)
+                3 -> setRotate(180f)
+                4 -> setScale(1f, -1f)
+                5 -> { setRotate(90f); postScale(-1f, 1f) }
+                6 -> setRotate(90f)
+                7 -> { setRotate(-90f); postScale(-1f, 1f) }
+                8 -> setRotate(-90f)
+            }
+        }
+        val orientada = if (matriz.isIdentity) original else Bitmap.createBitmap(original, 0, 0, original.width, original.height, matriz, true)
+        if (orientada !== original) original.recycle()
+        val mayor = maxOf(orientada.width, orientada.height)
         if (mayor > 1280) {
             val escala = 1280f / mayor
             Bitmap.createScaledBitmap(
-                original,
-                (original.width * escala).toInt(),
-                (original.height * escala).toInt(),
+                orientada,
+                (orientada.width * escala).toInt().coerceAtLeast(1),
+                (orientada.height * escala).toInt().coerceAtLeast(1),
                 true
             )
         } else {
-            original
+            orientada
         }
     }
 }
-
-private fun esTomaFrontalValida(face: Face): Boolean {
-    return abs(face.headEulerAngleY) <= 18f &&
-        abs(face.headEulerAngleX) <= 18f &&
-        abs(face.headEulerAngleZ) <= 15f
-}
-
-private fun esTomaLateralValida(face: Face): Boolean {
-    val giro = abs(face.headEulerAngleY)
-    return giro in 20f..90f &&
-        abs(face.headEulerAngleX) <= 35f &&
-        abs(face.headEulerAngleZ) <= 30f
-}
-
-private fun clasificarRostro(face: Face): String {
-    val box = face.boundingBox
-    val proporcion = box.height().toFloat() / box.width().coerceAtLeast(1)
-    val contorno = face.getContour(FaceContour.FACE)?.points.orEmpty()
-    if (contorno.isEmpty()) {
-        return when {
-            proporcion > 1.48f -> "Alargado"
-            proporcion < 1.25f -> "Redondo"
-            else -> "Ovalado"
-        }
-    }
-
-    val top = box.top.toFloat()
-    val alto = box.height().toFloat().coerceAtLeast(1f)
-    fun anchoEnBanda(desde: Float, hasta: Float): Float {
-        val puntos = contorno.filter {
-            val posicion = (it.y - top) / alto
-            posicion in desde..hasta
-        }
-        return if (puntos.size < 2) {
-            box.width().toFloat()
-        } else {
-            (puntos.maxOf { it.x } - puntos.minOf { it.x }).coerceAtLeast(1f)
-        }
-    }
-
-    val frente = anchoEnBanda(0.12f, 0.34f)
-    val mandibula = anchoEnBanda(0.68f, 0.90f)
-    val maximo = box.width().toFloat().coerceAtLeast(1f)
-
-    return when {
-        proporcion >= 1.52f -> "Alargado"
-        frente > mandibula * 1.16f -> "Corazón"
-        mandibula / maximo >= 0.76f && proporcion <= 1.38f -> "Cuadrado"
-        proporcion <= 1.25f -> "Redondo"
-        else -> "Ovalado"
-    }
-}
-
-private fun clasificarPerfilCabeza(face: Face): String {
-    val box = face.boundingBox
-    val profundidadRelativa =
-        box.width().toFloat() / box.height().coerceAtLeast(1)
-    return when {
-        profundidadRelativa <= 0.58f -> "Compacto"
-        profundidadRelativa >= 0.76f -> "Pronunciado"
-        else -> "Equilibrado"
-    }
-}
-
-private fun cortesPara(
-    forma: String,
-    perfil: String
-): List<CorteRecomendado> {
-    val nombresCatalogo = listOf(
-        "Low Fade",
-        "Mid Fade",
-        "High Fade",
-        "Taper Fade",
-        "French Crop texturizado",
-        "Buzz Cut",
-        "Pompadour con Fade",
-        "Side Part con Taper",
-        "Burst Fade",
-        "Corte clásico"
-    )
-    val puntuacion = nombresCatalogo.associateWith { 0 }.toMutableMap()
-
-    fun sumar(nombre: String, valor: Int) {
-        puntuacion[nombre] = puntuacion.getValue(nombre) + valor
-    }
-
-    when (forma) {
-        "Redondo" -> {
-            sumar("Pompadour con Fade", 6)
-            sumar("High Fade", 5)
-            sumar("Taper Fade", 3)
-        }
-        "Cuadrado" -> {
-            sumar("Buzz Cut", 6)
-            sumar("High Fade", 5)
-            sumar("French Crop texturizado", 4)
-        }
-        "Alargado" -> {
-            sumar("French Crop texturizado", 6)
-            sumar("Side Part con Taper", 5)
-            sumar("Low Fade", 4)
-        }
-        "Corazón" -> {
-            sumar("Taper Fade", 6)
-            sumar("Side Part con Taper", 5)
-            sumar("Low Fade", 4)
-        }
-        else -> {
-            sumar("Mid Fade", 6)
-            sumar("Corte clásico", 5)
-            sumar("Taper Fade", 4)
-        }
-    }
-
-    when (perfil) {
-        "Compacto" -> {
-            sumar("Low Fade", 4)
-            sumar("Taper Fade", 4)
-            sumar("Side Part con Taper", 2)
-        }
-        "Pronunciado" -> {
-            sumar("Mid Fade", 4)
-            sumar("High Fade", 3)
-            sumar("Buzz Cut", 2)
-        }
-        else -> {
-            sumar("Corte clásico", 4)
-            sumar("Mid Fade", 3)
-            sumar("Burst Fade", 2)
-        }
-    }
-
-    return nombresCatalogo
-        .withIndex()
-        .sortedWith(
-            compareByDescending<IndexedValue<String>> {
-                puntuacion.getValue(it.value)
-            }.thenBy { it.index }
-        )
-        .take(3)
-        .map { indexed ->
-            val nombre = indexed.value
-            CorteRecomendado(
-                nombre = nombre,
-                explicacion = explicacionPara(nombre, forma, perfil),
-                imagen = imagenParaCorte(nombre)
-            )
-        }
-}
-
-private fun imagenParaCorte(nombre: String): Int = when (nombre) {
-    "Low Fade" -> R.drawable.catalogo_low_fade
-    "Mid Fade" -> R.drawable.catalogo_mid_fade
-    "High Fade" -> R.drawable.catalogo_high_fade
-    "Taper Fade" -> R.drawable.catalogo_taper_fade
-    "French Crop texturizado" -> R.drawable.catalogo_french_crop
-    "Buzz Cut" -> R.drawable.catalogo_buzz_cut
-    "Pompadour con Fade" -> R.drawable.catalogo_pompadour
-    "Side Part con Taper" -> R.drawable.catalogo_side_part
-    "Burst Fade" -> R.drawable.catalogo_burst_fade
-    else -> R.drawable.catalogo_corte_clasico
-}
-
-private fun explicacionPara(
-    nombre: String,
-    forma: String,
-    perfil: String
-): String {
-    val beneficio = when (nombre) {
-        "Low Fade" -> "conserva peso en los laterales y suaviza la transición"
-        "Mid Fade" -> "equilibra el volumen superior y los laterales"
-        "High Fade" ->
-            "limpia los laterales y dirige la atención hacia la parte superior"
-        "Taper Fade" -> "mantiene una transición gradual en patillas y nuca"
-        "French Crop texturizado" ->
-            "controla la altura con textura y flequillo corto"
-        "Buzz Cut" -> "resalta líneas definidas con un acabado uniforme"
-        "Pompadour con Fade" ->
-            "aporta altura y estiliza visualmente las proporciones"
-        "Side Part con Taper" ->
-            "ordena el volumen con una línea lateral equilibrada"
-        "Burst Fade" ->
-            "acompaña el contorno lateral con una transición redondeada"
-        else -> "mantiene proporciones limpias y un acabado versátil"
-    }
-    return "Se recomienda porque $beneficio para un rostro $forma y un perfil lateral visible $perfil."
-}
-
-
 

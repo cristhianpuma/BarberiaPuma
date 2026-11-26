@@ -1,0 +1,59 @@
+{
+  "fecha": "2026-11-26",
+  "versionReglas": "puma-reglas-v3-preferencias-experimental",
+  "modeloPropioEntrenado": false,
+  "edadInferidaDesdeLaFoto": false,
+  "seleccionExplicita": {
+    "estilo": [
+      "Clásico y discreto",
+      "Moderno",
+      "Sin preferencia de estilo"
+    ],
+    "laterales": [
+      "Conservar cabello en los costados",
+      "Degradado suave desde n.º 1",
+      "Sin preferencia de laterales"
+    ],
+    "peinado": [
+      "Natural, sin raya marcada",
+      "Raya al medio",
+      "Peinado al lado",
+      "Sin preferencia de peinado"
+    ]
+  },
+  "opcionesClasicas": [
+    "Corte clásico",
+    "Corte ejecutivo clásico",
+    "Side Part suave",
+    "Clásico con raya al medio",
+    "Clásico con laterales a tijera",
+    "Degradado suave desde n.º 1"
+  ],
+  "comportamiento": [
+    "Estilo clásico o una preferencia por costados suaves restringen la selección a opciones clásicas y suaves.",
+    "Conservar cabello excluye el degradado desde número uno y los fades genéricos; no devuelve Buzz Cut, High Fade ni otros estilos rapados.",
+    "La elección de número uno prioriza el degradado suave; no se baja a cero ni a piel. El barbero confirma la medida de su máquina y el largo disponible.",
+    "Raya al medio prioriza ese peinado, excluye las opciones explícitamente laterales y exige longitud disponible suficiente.",
+    "Peinado natural excluye opciones de raya marcada. No se supone un gusto por la edad.",
+    "Se muestran hasta tres opciones compatibles. Si no hay largo suficiente no se rellena la lista con un rapado contrario a lo pedido.",
+    "Las indicaciones piden conexión gradual entre los costados y la parte superior, sin línea ni escalón marcado, y revisión del peso lateral para evitar el efecto casco."
+  ],
+  "catalogo": {
+    "cortesAdmitidos": 15,
+    "conFotoLocalExacta": 12,
+    "conEnlaceDeBusqueda": [
+      "Clásico con raya al medio",
+      "Clásico con laterales a tijera",
+      "Degradado suave desde n.º 1"
+    ],
+    "imagenesGeneradasNuevas": false
+  },
+  "evaluaciones": "La exportación conserva estilo, laterales y peinado elegidos, además de las medidas y la valoración del barbero. No guarda fotografías ni nombres y no entrena automáticamente el motor.",
+  "limitacion": "Reglas iniciales de recomendación pendientes de validación con barberos y clientes. Las pruebas de software no miden el acierto estético del corte.",
+  "pruebas": {
+    "interfaz": 6,
+    "fallosInterfaz": 0,
+    "unitariasAndroid": 39,
+    "fallosUnitarias": 0
+  }
+}

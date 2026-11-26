@@ -1,0 +1,4 @@
+{
+  "firestore": { "rules": "firestore.reservas.rules" },
+  "functions": [{ "source": "functions", "codebase": "puma-notificaciones", "runtime": "nodejs22" }]
+}

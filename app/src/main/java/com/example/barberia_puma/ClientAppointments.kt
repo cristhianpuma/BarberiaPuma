@@ -31,7 +31,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.SetOptions
 
 @Composable
-fun ClientAppointmentsScreen(uid: String, volver: () -> Unit) {
+fun ClientAppointmentsScreen(uid: String, soloHistorial: Boolean = false, volver: () -> Unit) {
     val contexto = LocalContext.current
     val database = remember { FirebaseFirestore.getInstance() }
     var citas by remember { mutableStateOf(emptyList<CitaBarberia>()) }
@@ -39,6 +39,8 @@ fun ClientAppointmentsScreen(uid: String, volver: () -> Unit) {
     var citaCancelar by remember { mutableStateOf<CitaBarberia?>(null) }
     var cancelando by remember { mutableStateOf(false) }
     var cargando by remember { mutableStateOf(true) }
+    var errorCarga by remember { mutableStateOf(false) }
+    var intentoCarga by remember { mutableStateOf(0) }
 
     citaCancelar?.let { cita ->
         AlertDialog(
@@ -48,40 +50,14 @@ fun ClientAppointmentsScreen(uid: String, volver: () -> Unit) {
             confirmButton = {
                 TextButton(enabled = !cancelando, onClick = {
                     cancelando = true
-                    val citaRef = database.collection("citas").document(cita.id)
-                    database.runTransaction { transaccion ->
-                        val citaActual = transaccion.get(citaRef)
-                        if (!citaActual.exists()) {
-                            throw IllegalStateException("La cita ya no existe.")
-                        }
-                        if (citaActual.getString("clienteUid") != uid) {
-                            throw IllegalStateException("No puedes cancelar esta cita.")
-                        }
-                        if (citaActual.getString("estado") !in setOf("pendiente", "confirmada")) {
-                            throw IllegalStateException("La cita ya cambió de estado.")
-                        }
-
-                        val slotIdsActuales = (citaActual.get("slotIds") as? List<*>)
-                            ?.mapNotNull { it as? String }
-                            .orEmpty()
-                        transaccion.update(
-                            citaRef,
-                            mapOf("estado" to "cancelada", "actualizadoEn" to FieldValue.serverTimestamp())
-                        )
-                        slotIdsActuales.forEach { slotId ->
-                            transaccion.set(
-                                database.collection("disponibilidad").document(slotId),
-                                mapOf("activo" to false, "actualizadoEn" to FieldValue.serverTimestamp()),
-                                SetOptions.merge()
-                            )
-                        }
-                    }.addOnSuccessListener {
-                        mensaje = "Cita cancelada correctamente."
+                    cancelarReservaCliente(database, cita.id, uid) { exito, detalle ->
                         cancelando = false
-                        citaCancelar = null
-                    }.addOnFailureListener { error ->
-                        mensaje = error.message ?: "No se pudo cancelar la cita."
-                        cancelando = false
+                        mensaje = detalle
+                        if (exito) {
+                            cancelarRecordatoriosCita(contexto.applicationContext, cita.id)
+                            cancelarRevisionDeCita(contexto.applicationContext, uid, cita.id)
+                            citaCancelar = null
+                        }
                     }
                 }) { Text(if (cancelando) "Cancelando…" else "Sí, cancelar") }
             },
@@ -89,11 +65,11 @@ fun ClientAppointmentsScreen(uid: String, volver: () -> Unit) {
         )
     }
 
-    DisposableEffect(uid) {
+    DisposableEffect(uid, intentoCarga) {
         val listener = database.collection("citas").whereEqualTo("clienteUid", uid)
-            .addSnapshotListener { resultado, error ->
+            .addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { resultado, error ->
                 if (error != null) {
-                    mensaje = "No se pudieron cargar tus citas."
+                    errorCarga = true
                     cargando = false
                     return@addSnapshotListener
                 }
@@ -118,8 +94,9 @@ fun ClientAppointmentsScreen(uid: String, volver: () -> Unit) {
                         barberoCorreo = documento.getString("barberoCorreo").orEmpty()
                     )
                 }?.sortedWith(compareBy<CitaBarberia> { if (it.inicioMillis > 0L) 0 else 1 }.thenBy { it.inicioMillis }).orEmpty()
-                citas.filter { it.estado == "confirmada" }.forEach {
-                    programarRecordatoriosCita(contexto.applicationContext, it)
+                errorCarga = false
+                if (resultado != null && !resultado.metadata.isFromCache && !resultado.metadata.hasPendingWrites()) {
+                    sincronizarRecordatoriosCitas(contexto.applicationContext, citas)
                 }
                 mensaje = ""
                 cargando = false
@@ -127,39 +104,46 @@ fun ClientAppointmentsScreen(uid: String, volver: () -> Unit) {
         onDispose { listener.remove() }
     }
 
+    val ahora = System.currentTimeMillis()
+    val citasVisibles = citas.filter { esCitaHistorica(it, ahora) == soloHistorial }
     LazyColumn(
-        Modifier.fillMaxSize().background(Color(0xFF0D0D0D)).padding(22.dp),
+        Modifier.fillMaxSize().background(PumaPalette.Background).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            TextButton(onClick = volver) { Text("← Volver", color = Color(0xFFD4AF37)) }
-            Text("Mis citas", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Text("Consulta el estado de tus reservas.", color = Color.LightGray)
+            TextButton(onClick = volver) { Text("← Volver", color = PumaPalette.Accent) }
+            Text(if (soloHistorial) "Mi historial" else "Mis citas", color = PumaPalette.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Text(if (soloHistorial) "Tus servicios y atenciones anteriores." else "Consulta el estado de tus reservas.", color = PumaPalette.Muted)
         }
         if (cargando) {
-            item { Text("Cargando tus citas…", color = Color.LightGray, modifier = Modifier.padding(24.dp)) }
-        } else if (citas.isEmpty()) {
-            item { Text("Todavía no tienes citas.", color = Color.LightGray, modifier = Modifier.padding(24.dp)) }
+            item { Text("Cargando tus citas…", color = PumaPalette.Muted, modifier = Modifier.padding(24.dp)) }
+        } else if (errorCarga) {
+            item {
+                Text("No se pudieron cargar tus citas.", color = PumaPalette.Muted)
+                TextButton(onClick = { cargando = true; intentoCarga++ }) {
+                    Text("Reintentar", color = PumaPalette.Accent)
+                }
+            }
+        } else if (citasVisibles.isEmpty()) {
+            item { Text(if (soloHistorial) "Todavía no tienes citas anteriores." else "Todavía no tienes citas.", color = PumaPalette.Muted, modifier = Modifier.padding(24.dp)) }
         } else {
-            items(citas, key = { it.id }) { cita ->
-                Column(Modifier.fillMaxWidth().background(Color(0xFF1A1A1A), RoundedCornerShape(16.dp)).padding(18.dp)) {
-                    Text(nombreCorteParaMostrar(cita.corteNombre.ifBlank { cita.servicioNombre }), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    if (cita.corteNombre.isNotBlank()) Text("Corte: ${nombreCorteParaMostrar(cita.corteNombre)}", color = Color.White)
-                    if (cita.barberoNombre.isNotBlank()) Text("Barbero: ${cita.barberoNombre}", color = Color.White)
-                    Text("${cita.fecha} · ${horaParaMostrar(cita.horaVisible, cita.hora)}", color = Color(0xFFD4AF37))
-                    if (cita.creadoEnMillis > 0L) Text("Reservada el ${fechaHoraVisibleEnLima(cita.creadoEnMillis)}", color = Color.LightGray)
-                    Text("Estado: ${cita.estado}", color = Color.LightGray, modifier = Modifier.padding(top = 8.dp))
-                    if (cita.estado == "pendiente" || cita.estado == "confirmada") {
+            items(citasVisibles, key = { it.id }) { cita ->
+                Column(Modifier.fillMaxWidth().background(PumaPalette.Surface, RoundedCornerShape(16.dp)).padding(18.dp)) {
+                    Text(nombreCorteParaMostrar(cita.corteNombre.ifBlank { cita.servicioNombre }), color = PumaPalette.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    if (cita.barberoNombre.isNotBlank()) Text("Barbero: ${cita.barberoNombre}", color = PumaPalette.Text)
+                    Text("${cita.fecha} · ${horaParaMostrar(cita.horaVisible, cita.hora)}", color = PumaPalette.Accent)
+                    if (cita.creadoEnMillis > 0L) Text("Reservada el ${fechaHoraVisibleEnLima(cita.creadoEnMillis)}", color = PumaPalette.Muted)
+                    Text("Estado: ${cita.estado}", color = PumaPalette.Muted, modifier = Modifier.padding(top = 8.dp))
+                    if (!soloHistorial && (cita.estado == "pendiente" || cita.estado == "confirmada")) {
                         Button(
                             onClick = { citaCancelar = cita },
                             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF555555))
+                            colors = ButtonDefaults.buttonColors(containerColor = PumaPalette.SurfaceAlt, contentColor = PumaPalette.Text)
                         ) { Text("CANCELAR CITA") }
                     }
                 }
             }
         }
-        if (mensaje.isNotBlank()) item { Text(mensaje, color = Color(0xFFFF8A80)) }
+        if (mensaje.isNotBlank()) item { Text(mensaje, color = PumaPalette.Error) }
     }
 }
-

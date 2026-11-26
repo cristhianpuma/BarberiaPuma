@@ -59,13 +59,13 @@ fun ScheduleManagementScreen(volver: () -> Unit) {
     }
 
     LazyColumn(
-        Modifier.fillMaxSize().background(Color(0xFF0D0D0D)).padding(22.dp),
+        Modifier.fillMaxSize().background(PumaPalette.Background).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            TextButton(onClick = volver) { Text("← Volver al panel", color = Color(0xFFD4AF37)) }
-            Text("Horarios", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Text("Define el horario de atención, descansos semanales y días cerrados.", color = Color.LightGray)
+            TextButton(onClick = volver) { Text("← Volver", color = PumaPalette.Accent) }
+            Text("Horarios", color = PumaPalette.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Text("Define el horario de atención, descansos semanales y días cerrados.", color = PumaPalette.Muted)
             OutlinedTextField(
                 value = apertura,
                 onValueChange = { apertura = it.filter { caracter -> caracter.isDigit() || caracter == ':' }.take(5) },
@@ -78,12 +78,12 @@ fun ScheduleManagementScreen(volver: () -> Unit) {
                 label = { Text("Hora de cierre (HH:MM)") },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
             )
-            Text("Días de atención", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp))
+            Text("Días de atención", color = PumaPalette.Text, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp))
         }
         nombres.forEach { (numero, nombre) ->
             item {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(nombre, color = Color.White, modifier = Modifier.padding(top = 12.dp))
+                    Text(nombre, color = PumaPalette.Text, modifier = Modifier.padding(top = 12.dp))
                     Checkbox(
                         checked = numero in dias,
                         onCheckedChange = { activo -> dias = if (activo) dias + numero else dias - numero }
@@ -118,9 +118,9 @@ fun ScheduleManagementScreen(volver: () -> Unit) {
                     }
                 },
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD4AF37), contentColor = Color.Black)
+                colors = ButtonDefaults.buttonColors(containerColor = PumaPalette.Primary, contentColor = PumaPalette.OnPrimary)
             ) { Text(if (guardando) "GUARDANDO…" else "GUARDAR HORARIO") }
-            if (mensaje.isNotBlank()) Text(mensaje, color = Color(0xFFD4AF37), modifier = Modifier.padding(top = 12.dp))
+            if (mensaje.isNotBlank()) Text(mensaje, color = PumaPalette.Accent, modifier = Modifier.padding(top = 12.dp))
         }
     }
 }
@@ -133,4 +133,16 @@ fun horaValida(valor: String): Boolean {
 fun minutos(valor: String): Int {
     val partes = valor.split(":")
     return (partes.getOrNull(0)?.toIntOrNull() ?: 0) * 60 + (partes.getOrNull(1)?.toIntOrNull() ?: 0)
+}
+
+fun horarioDesdeDatos(datos: Map<String, Any>?): HorarioBarberia {
+    if (datos == null) return HorarioBarberia()
+    val formato = Regex("^([01][0-9]|2[0-3]):[0-5][0-9]$")
+    val apertura = datos["apertura"] as? String ?: "08:00"
+    val cierre = datos["cierre"] as? String ?: "22:00"
+    if (!formato.matches(apertura) || !formato.matches(cierre) || apertura >= cierre)
+        return HorarioBarberia(diasAbiertos = emptySet())
+    val dias = (datos["diasAbiertos"] as? List<*>)?.mapNotNull { (it as? Number)?.toInt()?.takeIf { dia -> dia in 1..7 } }?.toSet()
+        ?: HorarioBarberia().diasAbiertos
+    return HorarioBarberia(apertura, cierre, dias)
 }

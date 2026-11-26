@@ -60,15 +60,15 @@ fun CutsSummaryScreen(volver: () -> Unit) {
     val mesActual = inicioDeMes()
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().background(Color(0xFF0D0D0D)).padding(22.dp),
+        modifier = Modifier.fillMaxSize().background(PumaPalette.Background).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            TextButton(onClick = volver) { Text("← Volver al panel", color = Color(0xFFD4AF37)) }
-            Text("Cortes realizados", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Text("Solo se cuentan las citas que ya fueron atendidas.", color = Color.LightGray)
+            TextButton(onClick = volver) { Text("← Volver", color = PumaPalette.Accent) }
+            Text("Cortes realizados", color = PumaPalette.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Text("Solo se cuentan las citas que ya fueron atendidas.", color = PumaPalette.Muted)
         }
-        if (mensaje.isNotBlank()) item { Text(mensaje, color = Color(0xFFFF8A80)) }
+        if (mensaje.isNotBlank()) item { Text(mensaje, color = PumaPalette.Error) }
         item { CutSummaryCard("HOY", cortesAtendidos.count { it.inicioMillis >= hoy }) }
         item { CutSummaryCard("ÚLTIMOS 7 DÍAS", cortesAtendidos.count { it.inicioMillis >= ultimosSieteDias }) }
         item { CutSummaryCard("ESTA SEMANA", cortesAtendidos.count { it.inicioMillis >= semanaActual }) }
@@ -80,12 +80,12 @@ fun CutsSummaryScreen(volver: () -> Unit) {
 private fun CutSummaryCard(periodo: String, cantidad: Int) {
     Column(
         Modifier.fillMaxWidth()
-            .background(Color(0xFF1A1A1A), RoundedCornerShape(16.dp))
+            .background(PumaPalette.Surface, RoundedCornerShape(16.dp))
             .padding(18.dp)
     ) {
-        Text(periodo, color = Color(0xFFD4AF37), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        Text("$cantidad", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
-        Text(if (cantidad == 1) "corte realizado" else "cortes realizados", color = Color.LightGray)
+        Text(periodo, color = PumaPalette.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text("$cantidad", color = PumaPalette.Text, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+        Text(if (cantidad == 1) "corte realizado" else "cortes realizados", color = PumaPalette.Muted)
     }
 }
 

@@ -38,6 +38,11 @@ import androidx.compose.ui.unit.sp
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.Timestamp
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.compose.runtime.rememberCoroutineScope
+import com.google.firebase.firestore.Blob
 import java.util.Calendar
 import java.util.TimeZone
 
@@ -72,6 +77,7 @@ data class VentaBarberia(
     val comisionMonto: Double = 0.0,
     val comisionRegistrada: Boolean = false,
     val tipo: String = "servicio",
+    val comprobanteDisponible: Boolean = false,
     val creadoEn: Timestamp? = null
 )
 
@@ -96,18 +102,26 @@ fun BarberBusinessScreen(
     var comisionCargada by remember { mutableStateOf(false) }
     var fidelidades by remember { mutableStateOf(emptyMap<String, FidelidadCliente>()) }
     var operacionesYape by remember { mutableStateOf(emptyMap<String, String>()) }
-    var comprobantesYape by remember { mutableStateOf(emptyMap<String, Uri>()) }
+    var comprobantesYape by remember { mutableStateOf(emptyMap<String, Blob>()) }
     var citaParaComprobante by remember { mutableStateOf<String?>(null) }
     var filtroCliente by remember { mutableStateOf("") }
     var ordenClientes by remember { mutableStateOf("Recientes") }
     val context = LocalContext.current
+    val recibosScope = rememberCoroutineScope()
+    var preparandoComprobante by remember { mutableStateOf(false) }
     val elegirComprobante = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val citaId = citaParaComprobante
         if (uri != null && citaId != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            preparandoComprobante = true
+            recibosScope.launch {
+                try {
+                    val copia = withContext(Dispatchers.IO) { prepararComprobante(context.contentResolver, uri) }
+                    comprobantesYape = comprobantesYape + (citaId to copia)
+                    mensaje = "Comprobante listo para guardarse con el cobro."
+                } catch (error: Exception) {
+                    mensaje = error.message ?: "No se pudo leer la captura. Elige una imagen válida."
+                } finally { preparandoComprobante = false }
             }
-            comprobantesYape = comprobantesYape + (citaId to uri)
         }
         citaParaComprobante = null
     }
@@ -158,6 +172,7 @@ fun BarberBusinessScreen(
                     comisionMonto = d.getDouble("comisionMonto") ?: 0.0,
                     comisionRegistrada = d.contains("comisionMonto"),
                     tipo = d.getString("tipo") ?: "servicio",
+                    comprobanteDisponible = d.getBoolean("comprobanteDisponible") == true,
                     creadoEn = d.getTimestamp("creadoEn")
                 )
             }.orEmpty()
@@ -210,12 +225,12 @@ fun BarberBusinessScreen(
     val ventasMias = ventas.filter { it.barberoUid == barberoUid }
 
     LazyColumn(
-        Modifier.fillMaxSize().background(Color(0xFF0D0D0D)).padding(22.dp),
+        Modifier.fillMaxSize().background(PumaPalette.Background).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            TextButton(onClick = volver) { Text("← Volver al panel", color = Color(0xFFD4AF37)) }
-            Text(titulo, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            TextButton(onClick = volver) { Text("← Volver", color = PumaPalette.Accent) }
+            Text(titulo, color = PumaPalette.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
         }
 
         when (modo) {
@@ -237,8 +252,8 @@ fun BarberBusinessScreen(
                                 onClick = { ordenClientes = opcion },
                                 modifier = Modifier.weight(1f),
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (ordenClientes == opcion) Color(0xFFD4AF37) else Color(0xFF444444),
-                                    contentColor = if (ordenClientes == opcion) Color.Black else Color.White
+                                    containerColor = if (ordenClientes == opcion) PumaPalette.Primary else PumaPalette.SurfaceAlt,
+                                    contentColor = if (ordenClientes == opcion) PumaPalette.OnPrimary else PumaPalette.Text
                                 )
                             ) { Text(opcion, fontSize = 10.sp) }
                         }
@@ -316,18 +331,18 @@ fun BarberBusinessScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0xFF1A1A1A), RoundedCornerShape(16.dp))
+                            .background(PumaPalette.Surface, RoundedCornerShape(16.dp))
                             .padding(14.dp)
                     ) {
                         Text(
                             "Paga rápido con Yape",
-                            color = Color.White,
+                            color = PumaPalette.Text,
                             fontSize = 20.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             "Escanea este QR para realizar el pago.",
-                            color = Color.LightGray,
+                            color = PumaPalette.Muted,
                             modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
                         )
                         Image(
@@ -348,9 +363,9 @@ fun BarberBusinessScreen(
                     val sugerido = if (c.precio > 0) c.precio else (precios[c.servicioNombre] ?: 0.0)
                     val montoTexto = montos[c.id] ?: if (sugerido > 0) "%.2f".format(sugerido) else ""
                     val monto = montoTexto.replace(",", ".").toDoubleOrNull() ?: 0.0
-                    Column(Modifier.fillMaxWidth().background(Color(0xFF1A1A1A), RoundedCornerShape(16.dp)).padding(18.dp)) {
-                        Text(c.servicioNombre, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text(c.clienteNombre, color = Color(0xFFD4AF37))
+                    Column(Modifier.fillMaxWidth().background(PumaPalette.Surface, RoundedCornerShape(16.dp)).padding(18.dp)) {
+                        Text(c.servicioNombre, color = PumaPalette.Text, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(c.clienteNombre, color = PumaPalette.Accent)
                         OutlinedTextField(
                             value = montoTexto,
                             onValueChange = { valor -> montos = montos + (c.id to valor.filter { it.isDigit() || it == '.' || it == ',' }) },
@@ -373,9 +388,9 @@ fun BarberBusinessScreen(
                                 elegirComprobante.launch(arrayOf("image/*"))
                             },
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF555555))
+                            colors = ButtonDefaults.buttonColors(containerColor = PumaPalette.SurfaceAlt, contentColor = PumaPalette.Text)
                         ) {
-                            Text(if (comprobantesYape[c.id] != null) "COMPROBANTE ADJUNTADO ✓" else "ADJUNTAR CAPTURA DE YAPE")
+                            Text(if (preparandoComprobante) "PREPARANDO COMPROBANTE…" else if (comprobantesYape[c.id] != null) "COMPROBANTE ADJUNTADO ✓" else "ADJUNTAR CAPTURA DE YAPE")
                         }
                         listOf("Efectivo", "Yape", "Plin", "Tarjeta").chunked(2).forEach { fila ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -384,12 +399,13 @@ fun BarberBusinessScreen(
                                         onClick = {
                                             if (!monto.isFinite() || monto <= 0.0) {
                                                 mensaje = "Escribe un monto finito mayor que cero."
-                                            } else if (metodo == "Yape" && operacionesYape[c.id].isNullOrBlank()) {
-                                                mensaje = "Escribe el número de operación de Yape."
+                                            } else if (metodo == "Yape" && !Regex("^[0-9]{5,30}$").matches(operacionesYape[c.id].orEmpty())) {
+                                                mensaje = "Escribe el número de operación de Yape (entre 5 y 30 dígitos)."
                                             } else if (metodo == "Yape" && comprobantesYape[c.id] == null) {
                                                 mensaje = "Adjunta la captura del pago de Yape."
                                             } else if (cobrandoId == null) {
                                                 cobrandoId = c.id
+                                                val comprobante = comprobantesYape[c.id]
                                                 val ventaRef = database.collection("ventas").document(c.id)
                                                 val citaRef = database.collection("citas").document(c.id)
                                                 val comisionRef = database.collection("configuracion").document("comisiones")
@@ -429,13 +445,18 @@ fun BarberBusinessScreen(
                                                     "metodo" to metodo,
                                                     "pagoRecibido" to true,
                                                     "numeroOperacion" to if (metodo == "Yape") operacionesYape[c.id].orEmpty() else "",
-                                                    "comprobanteUri" to if (metodo == "Yape") comprobantesYape[c.id]?.toString().orEmpty() else "",
+                                                    "comprobanteDisponible" to (metodo == "Yape"),
                                                     "monto" to monto,
                                                     "tipo" to "servicio",
                                                     "porcentajeComision" to porcentajeSeguro,
                                                     "comisionMonto" to (monto * porcentajeSeguro / 100.0),
                                                     "creadoEn" to FieldValue.serverTimestamp()
                                                     ))
+                                                    if (metodo == "Yape") {
+                                                        transaccion.set(ventaRef.collection("comprobantes").document("pago"), mapOf(
+                                                            "imagen" to checkNotNull(comprobante),
+                                                            "mime" to "image/jpeg", "creadoEn" to FieldValue.serverTimestamp()))
+                                                    }
                                                     val totalAnterior = fidelidadActual.getLong("totalServicios") ?: 0L
                                                     val canjeadas = fidelidadActual.getLong("recompensasCanjeadas") ?: 0L
                                                     transaccion.set(fidelidadRef, mapOf(
@@ -473,7 +494,7 @@ fun BarberBusinessScreen(
                                         },
                                         enabled = cobrandoId == null,
                                         modifier = Modifier.weight(1f).padding(top = 8.dp),
-                                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD4AF37), contentColor = Color.Black)
+                                        colors = ButtonDefaults.buttonColors(containerColor = PumaPalette.Primary, contentColor = PumaPalette.OnPrimary)
                                     ) { Text(metodo) }
                                 }
                             }
@@ -491,11 +512,12 @@ fun BarberBusinessScreen(
                 item { BusinessCard("Mi comisión", "S/ ${"%.2f".format(comision)}") }
                 items(ventasMias, key = { it.id }) { v ->
                     val comisionVenta = if (v.comisionRegistrada) v.comisionMonto else v.monto * porcentajeComision / 100.0
+                    VerComprobanteYape(v.id, v.comprobanteDisponible)
                     BusinessCard(v.servicioNombre, "${v.clienteNombre} · ${v.metodo} · Venta S/ ${"%.2f".format(v.monto)} · Comisión S/ ${"%.2f".format(comisionVenta)}")
                 }
             }
         }
-        if (mensaje.isNotBlank()) item { Text(mensaje, color = Color(0xFFD4AF37)) }
+        if (mensaje.isNotBlank()) item { Text(mensaje, color = PumaPalette.Accent) }
     }
 }
 
@@ -523,6 +545,7 @@ fun OwnerFinanceScreen(modo: String, volver: () -> Unit) {
                     comisionMonto = d.getDouble("comisionMonto") ?: 0.0,
                     comisionRegistrada = d.contains("comisionMonto"),
                     tipo = d.getString("tipo") ?: "servicio",
+                    comprobanteDisponible = d.getBoolean("comprobanteDisponible") == true,
                     creadoEn = d.getTimestamp("creadoEn")
                 )
             }.orEmpty()
@@ -539,12 +562,12 @@ fun OwnerFinanceScreen(modo: String, volver: () -> Unit) {
     }
 
     LazyColumn(
-        Modifier.fillMaxSize().background(Color(0xFF0D0D0D)).padding(22.dp),
+        Modifier.fillMaxSize().background(PumaPalette.Background).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            TextButton(onClick = volver) { Text("← Volver al panel", color = Color(0xFFD4AF37)) }
-            Text(if (modo == "ventas") "Ventas" else "Comisiones", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            TextButton(onClick = volver) { Text("← Volver", color = PumaPalette.Accent) }
+            Text(if (modo == "ventas") "Ventas" else "Comisiones", color = PumaPalette.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
             if (modo == "comisiones") {
                 OutlinedTextField(
                     value = porcentaje,
@@ -566,9 +589,9 @@ fun OwnerFinanceScreen(modo: String, volver: () -> Unit) {
                         }
                     },
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD4AF37), contentColor = Color.Black)
+                    colors = ButtonDefaults.buttonColors(containerColor = PumaPalette.Primary, contentColor = PumaPalette.OnPrimary)
                 ) { Text("GUARDAR PORCENTAJE") }
-                if (mensajeComision.isNotBlank()) Text(mensajeComision, color = Color(0xFFD4AF37), modifier = Modifier.padding(top = 8.dp))
+                if (mensajeComision.isNotBlank()) Text(mensajeComision, color = PumaPalette.Accent, modifier = Modifier.padding(top = 8.dp))
             }
         }
         if (ventas.isEmpty()) item { EmptyBusiness("Todavía no hay ventas registradas.") }
@@ -599,8 +622,8 @@ fun OwnerFinanceScreen(modo: String, volver: () -> Unit) {
                             modifier = Modifier.weight(1f),
                             contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (periodo == valor) Color(0xFFD4AF37) else Color(0xFF2A2A2A),
-                                contentColor = if (periodo == valor) Color.Black else Color.White
+                                containerColor = if (periodo == valor) PumaPalette.Primary else PumaPalette.SurfaceAlt,
+                                contentColor = if (periodo == valor) PumaPalette.OnPrimary else PumaPalette.Text
                             )
                         ) { Text(etiqueta, fontSize = 10.sp) }
                     }
@@ -608,7 +631,7 @@ fun OwnerFinanceScreen(modo: String, volver: () -> Unit) {
                 BusinessCard("Total de ventas", "S/ ${"%.2f".format(ventasFiltradas.sumOf { it.monto })}")
             }
             if (ventasFiltradas.isEmpty()) item { EmptyBusiness("No hay ventas en este periodo.") }
-            else items(ventasFiltradas, key = { it.id }) { v -> BusinessCard(v.servicioNombre, "${v.barberoNombre} · ${v.metodo} · S/ ${"%.2f".format(v.monto)}") }
+            else items(ventasFiltradas, key = { it.id }) { v -> VerComprobanteYape(v.id, v.comprobanteDisponible); BusinessCard(v.servicioNombre, "${v.barberoNombre} · ${v.metodo} · S/ ${"%.2f".format(v.monto)}") }
         } else {
             val tasa = (porcentaje.toDoubleOrNull() ?: 0.0) / 100.0
             val grupos = ventas.groupBy { it.barberoUid }
@@ -664,37 +687,37 @@ private fun ClientHistoryCard(
     Column(
         Modifier
             .fillMaxWidth()
-            .background(Color(0xFF1A1A1A), RoundedCornerShape(16.dp))
+            .background(PumaPalette.Surface, RoundedCornerShape(16.dp))
             .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
             cliente.clienteNombre.ifBlank { "Cliente" },
-            color = Color.White,
+            color = PumaPalette.Text,
             fontSize = 19.sp,
             fontWeight = FontWeight.Bold
         )
         Text(
             "${ordenado.size} ${if (ordenado.size == 1) "atención" else "atenciones"}" +
                 (ultima?.let { " · Última: ${it.fecha} ${horaParaMostrar(it.horaVisible, it.hora)}" } ?: ""),
-            color = Color(0xFFD4AF37)
+            color = PumaPalette.Accent
         )
         if (preferencias.isNotBlank()) {
-            Text("Preferencias frecuentes: $preferencias", color = Color.White)
+            Text("Preferencias frecuentes: $preferencias", color = PumaPalette.Text)
         }
         fidelidad?.let { ficha ->
             val progreso = if (ficha.recompensasDisponibles > 0) 10 else ficha.sellosActuales
-            Text("FIDELIDAD: $progreso de 10 · ${if (ficha.recompensasDisponibles > 0) "PREMIO DISPONIBLE" else "faltan ${ficha.faltantes}"}", color = Color(0xFFD4AF37), fontWeight = FontWeight.Bold)
+            Text("FIDELIDAD: $progreso de 10 · ${if (ficha.recompensasDisponibles > 0) "PREMIO DISPONIBLE" else "faltan ${ficha.faltantes}"}", color = PumaPalette.Accent, fontWeight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = compartir, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366), contentColor = Color.White)) { Text("COMPARTIR") }
+                Button(onClick = compartir, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF25D366), contentColor = Color(0xFF103819))) { Text("COMPARTIR") }
                 if (ficha.recompensasDisponibles > 0) {
-                    Button(onClick = { mostrarCanje = true }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD4AF37), contentColor = Color.Black)) { Text("CANJEAR") }
+                    Button(onClick = { mostrarCanje = true }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = PumaPalette.Primary, contentColor = PumaPalette.OnPrimary)) { Text("CANJEAR") }
                 }
             }
         }
         Text(
             "HISTORIAL",
-            color = Color(0xFFD4AF37),
+            color = PumaPalette.Accent,
             fontWeight = FontWeight.Bold,
             fontSize = 12.sp,
             modifier = Modifier.padding(top = 6.dp)
@@ -707,7 +730,7 @@ private fun ClientHistoryCard(
                 .orEmpty()
             Text(
                 "• ${cita.fecha} · ${horaParaMostrar(cita.horaVisible, cita.hora)} · ${cita.estado.uppercase()}\n  $corte$servicio",
-                color = Color.LightGray,
+                color = PumaPalette.Muted,
                 fontSize = 14.sp
             )
         }
@@ -716,13 +739,13 @@ private fun ClientHistoryCard(
 
 @Composable
 private fun BusinessCard(titulo: String, detalle: String) {
-    Column(Modifier.fillMaxWidth().background(Color(0xFF1A1A1A), RoundedCornerShape(16.dp)).padding(18.dp)) {
-        Text(titulo, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Text(detalle, color = Color(0xFFD4AF37), modifier = Modifier.padding(top = 6.dp))
+    Column(Modifier.fillMaxWidth().background(PumaPalette.Surface, RoundedCornerShape(16.dp)).padding(18.dp)) {
+        Text(titulo, color = PumaPalette.Text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text(detalle, color = PumaPalette.Accent, modifier = Modifier.padding(top = 6.dp))
     }
 }
 
 @Composable
 private fun EmptyBusiness(texto: String) {
-    Text(texto, color = Color.LightGray, modifier = Modifier.padding(24.dp))
+    Text(texto, color = PumaPalette.Muted, modifier = Modifier.padding(24.dp))
 }

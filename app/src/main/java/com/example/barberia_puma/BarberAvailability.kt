@@ -63,13 +63,13 @@ fun BarberAvailabilityScreen(barberoUid: String, volver: () -> Unit) {
     }
 
     LazyColumn(
-        Modifier.fillMaxSize().background(Color(0xFF0D0D0D)).padding(22.dp),
+        Modifier.fillMaxSize().background(PumaPalette.Background).padding(22.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            TextButton(onClick = volver) { Text("← Volver al panel", color = Color(0xFFD4AF37)) }
-            Text("Mi disponibilidad", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Text("Bloquea almuerzos, descansos, días libres o vacaciones.", color = Color.LightGray)
+            TextButton(onClick = volver) { Text("← Volver", color = PumaPalette.Accent) }
+            Text("Mi disponibilidad", color = PumaPalette.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Text("Bloquea almuerzos, descansos, días libres o vacaciones.", color = PumaPalette.Muted)
             OutlinedTextField(fecha, { fecha = it.take(10) }, label = { Text("Fecha (DD/MM/AAAA)") }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(inicio, { inicio = it.take(5) }, label = { Text("Desde HH:MM") }, modifier = Modifier.weight(1f))
@@ -80,7 +80,7 @@ fun BarberAvailabilityScreen(barberoUid: String, volver: () -> Unit) {
                     Button(
                         onClick = { motivo = opcion },
                         modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = if (motivo == opcion) Color(0xFFD4AF37) else Color(0xFF444444), contentColor = if (motivo == opcion) Color.Black else Color.White)
+                        colors = ButtonDefaults.buttonColors(containerColor = if (motivo == opcion) PumaPalette.Primary else PumaPalette.SurfaceAlt, contentColor = if (motivo == opcion) PumaPalette.OnPrimary else PumaPalette.Text)
                     ) { Text(opcion, fontSize = 11.sp) }
                 }
             }
@@ -103,20 +103,20 @@ fun BarberAvailabilityScreen(barberoUid: String, volver: () -> Unit) {
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD4AF37), contentColor = Color.Black)
+                colors = ButtonDefaults.buttonColors(containerColor = PumaPalette.Primary, contentColor = PumaPalette.OnPrimary)
             ) { Text("BLOQUEAR HORARIO") }
-            if (mensaje.isNotBlank()) Text(mensaje, color = Color(0xFFD4AF37), modifier = Modifier.padding(top = 8.dp))
-            Text("Bloqueos activos", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
+            if (mensaje.isNotBlank()) Text(mensaje, color = PumaPalette.Accent, modifier = Modifier.padding(top = 8.dp))
+            Text("Bloqueos activos", color = PumaPalette.Text, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp))
         }
         items(bloqueos, key = { it.id }) { bloqueo ->
-            Column(Modifier.fillMaxWidth().background(Color(0xFF1A1A1A), RoundedCornerShape(14.dp)).padding(14.dp)) {
-                Text(bloqueo.motivo, color = Color.White, fontWeight = FontWeight.Bold)
-                Text("${bloqueo.fecha} · ${bloqueo.inicio} a ${bloqueo.fin}", color = Color.LightGray)
+            Column(Modifier.fillMaxWidth().background(PumaPalette.Surface, RoundedCornerShape(14.dp)).padding(14.dp)) {
+                Text(bloqueo.motivo, color = PumaPalette.Text, fontWeight = FontWeight.Bold)
+                Text("${bloqueo.fecha} · ${bloqueo.inicio} a ${bloqueo.fin}", color = PumaPalette.Muted)
                 TextButton(onClick = {
                     db.runBatch { batch ->
                         bloqueo.slotIds.forEach { batch.set(db.collection("disponibilidad").document(it), mapOf("activo" to false, "actualizadoEn" to FieldValue.serverTimestamp()), SetOptions.merge()) }
                     }
-                }) { Text("LIBERAR HORARIO", color = Color(0xFFFF8A80)) }
+                }) { Text("LIBERAR HORARIO", color = PumaPalette.Error) }
             }
         }
     }

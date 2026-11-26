@@ -1,0 +1,5 @@
+grace_hopper.jpg: TensorFlow example image, retrieved from
+https://storage.googleapis.com/download.tensorflow.org/example_images/grace_hopper.jpg
+
+Used only as a detector integration test input in the test APK.
+It is not included in the application APK and is not training data for hairstyle recommendations.

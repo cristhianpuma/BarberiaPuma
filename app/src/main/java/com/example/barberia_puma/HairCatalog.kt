@@ -64,7 +64,7 @@ data class CorteCatalogo(
         }
 }
 
-private val cortesCatalogo = listOf(
+internal val cortesCatalogo = listOf(
     CorteCatalogo("Low Fade infantil", "Niños", "Degradado bajo con volumen y textura en la parte superior.", R.drawable.catalogo_corte_nino),
     CorteCatalogo("Taper Fade escolar", "Niños", "Transición suave, limpia y apropiada para el colegio.", R.drawable.catalogo_corte_escolar),
     CorteCatalogo("Degradado infantil con textura", "Niños", "Laterales degradados y volumen peinado en la parte superior.", R.drawable.catalogo_nino_textura),
@@ -85,6 +85,10 @@ private val cortesCatalogo = listOf(
     CorteCatalogo("Mid Fade", "Degradados", "Degradado equilibrado a media altura.", R.drawable.catalogo_mid_fade),
     CorteCatalogo("High Fade", "Degradados", "Contraste alto con laterales muy limpios.", R.drawable.catalogo_high_fade),
     CorteCatalogo("Taper Fade", "Degradados", "Transición gradual en patillas y nuca.", R.drawable.catalogo_taper_fade),
+    CorteCatalogo("French Crop texturizado", "Clásicos", "Parte superior texturizada con flequillo corto.", R.drawable.catalogo_french_crop),
+    CorteCatalogo("Pompadour con Fade", "Degradados", "Volumen superior peinado con laterales degradados.", R.drawable.catalogo_pompadour),
+    CorteCatalogo("Side Part con Taper", "Clásicos", "Peinado lateral con transición gradual en patillas y nuca.", R.drawable.catalogo_side_part),
+    CorteCatalogo("Burst Fade", "Degradados", "Transición redondeada alrededor de la oreja.", R.drawable.catalogo_burst_fade),
     CorteCatalogo("Mid Fade con barba", "Degradados", "Degradado medio limpio con acabado conectado a la barba.", R.drawable.catalogo_deg_mid_barba),
     CorteCatalogo("Burst Fade rizado", "Degradados", "Degradado semicircular con volumen y textura rizada.", R.drawable.catalogo_deg_burst_rizado),
     CorteCatalogo("High Skin Fade", "Degradados", "Degradado alto a piel con parte superior corta y definida.", R.drawable.catalogo_deg_high_skin),
@@ -136,7 +140,7 @@ fun HairCatalogScreen(
     volver: () -> Unit,
     onAgendar: ((CorteCatalogo) -> Unit)? = null
 ) {
-    val dorado = Color(0xFFD4AF37)
+    val dorado = PumaPalette.Primary
     val categorias = remember { listOf("Niños", "Clásicos", "Degradados", "Jugadores", "Diseños", "Todos") }
     var categoria by rememberSaveable { mutableStateOf("Niños") }
     var corteSeleccionado by remember { mutableStateOf<CorteCatalogo?>(null) }
@@ -160,7 +164,7 @@ fun HairCatalogScreen(
                     if (corte.precio > 0) {
                         Text(
                             "S/ ${"%.2f".format(corte.precio)} · ${corte.duracionMinutos} minutos",
-                            color = dorado,
+                            color = PumaPalette.Accent,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -170,7 +174,7 @@ fun HairCatalogScreen(
                 if (onAgendar != null) {
                     Button(
                         onClick = { corteSeleccionado = null; onAgendar(corte) },
-                        colors = ButtonDefaults.buttonColors(containerColor = dorado, contentColor = Color.Black)
+                        colors = ButtonDefaults.buttonColors(containerColor = dorado, contentColor = PumaPalette.OnPrimary)
                     ) { Text("RESERVAR CITA") }
                 }
             },
@@ -178,12 +182,12 @@ fun HairCatalogScreen(
         )
     }
 
-    Column(Modifier.fillMaxSize().background(Color(0xFF0D0D0D))) {
+    Column(Modifier.fillMaxSize().background(PumaPalette.Background)) {
         Column(Modifier.padding(horizontal = 18.dp)) {
             Spacer(Modifier.height(24.dp))
-            TextButton(onClick = volver) { Text("← Volver", color = dorado) }
-            Text("Catálogo de cortes", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Text("Explora estilos y elige tu favorito.", color = Color.LightGray)
+            TextButton(onClick = volver) { Text("← Volver", color = PumaPalette.Accent) }
+            Text("Catálogo de cortes", color = PumaPalette.Text, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Text("Explora estilos y elige tu favorito.", color = PumaPalette.Muted)
             LazyRow(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -196,8 +200,8 @@ fun HairCatalogScreen(
                         label = { Text(item) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = dorado,
-                            selectedLabelColor = Color.Black,
-                            labelColor = Color.White
+                            selectedLabelColor = PumaPalette.OnPrimary,
+                            labelColor = PumaPalette.Text
                         )
                     )
                 }
@@ -212,7 +216,7 @@ fun HairCatalogScreen(
         ) {
             items(visibles, key = { it.nombre }) { corte ->
                 Column(
-                    Modifier.background(Color(0xFF1A1A1A), RoundedCornerShape(14.dp))
+                    Modifier.background(PumaPalette.Surface, RoundedCornerShape(14.dp))
                         .border(1.dp, dorado.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
                         .clickable { corteSeleccionado = corte }
                         .padding(8.dp)
@@ -223,11 +227,11 @@ fun HairCatalogScreen(
                         modifier = Modifier.fillMaxWidth().aspectRatio(1f),
                         contentScale = ContentScale.Crop
                     )
-                    Text(corte.nombre, color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.padding(6.dp))
-                    Text(corte.categoria, color = dorado, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp))
+                    Text(corte.nombre, color = PumaPalette.Text, fontWeight = FontWeight.Bold, modifier = Modifier.padding(6.dp))
+                    Text(corte.categoria, color = PumaPalette.Accent, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 6.dp))
                     Text(
                         "S/ ${"%.2f".format(corte.precio)} · ${corte.duracionMinutos} min",
-                        color = Color.White,
+                        color = PumaPalette.Text,
                         fontSize = 13.sp,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
                     )
@@ -236,14 +240,14 @@ fun HairCatalogScreen(
             if (onAgendar != null) {
                 item {
                     Column(
-                        Modifier.fillMaxWidth().background(Color(0xFF1A1A1A), RoundedCornerShape(14.dp)).padding(14.dp)
+                        Modifier.fillMaxWidth().background(PumaPalette.Surface, RoundedCornerShape(14.dp)).padding(14.dp)
                     ) {
-                        Text("¿Tienes otro corte?", color = Color.White, fontWeight = FontWeight.Bold)
-                        Text("Puedes llevar una imagen de referencia.", color = Color.LightGray, fontSize = 13.sp)
+                        Text("¿Tienes otro corte?", color = PumaPalette.Text, fontWeight = FontWeight.Bold)
+                        Text("Puedes llevar una imagen de referencia.", color = PumaPalette.Muted, fontSize = 13.sp)
                         OutlinedButton(
                             onClick = { onAgendar(CorteCatalogo("Otro corte / Llevar referencia", "Personalizado", "", R.drawable.barberia_icon)) },
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                        ) { Text("OTRO CORTE", color = dorado) }
+                        ) { Text("OTRO CORTE", color = PumaPalette.Accent) }
                     }
                 }
             }

@@ -60,6 +60,7 @@ private suspend fun <T> Task<T>.resultAwait(): T =
 @Composable
 fun GoogleAccessApp() {
     val context = LocalContext.current
+    val activity = androidx.activity.compose.LocalActivity.current
     val webClientId = stringResource(R.string.default_web_client_id)
     val auth = remember { FirebaseAuth.getInstance() }
     val database = remember { FirebaseFirestore.getInstance() }
@@ -72,6 +73,8 @@ fun GoogleAccessApp() {
     var user by remember {
         mutableStateOf(auth.currentUser)
     }
+
+    EntrySystemBars()
 
     var entry by rememberSaveable {
         val savedUid = auth.currentUser?.uid
@@ -115,8 +118,7 @@ fun GoogleAccessApp() {
 
     BackHandler(
         enabled = !busy && (
-            (user == null && entry != "bienvenida") ||
-                (user != null && role == "Barbero" && entry == "Cliente")
+            (user != null && role == "Barbero" && entry == "Cliente")
             )
     ) {
         if (user == null) {
@@ -266,6 +268,15 @@ fun GoogleAccessApp() {
     fun logout() {
         scope.launch {
             busy = true
+            kotlinx.coroutines.withTimeoutOrNull(3000) {
+                try {
+                    desvincularNotificacionesPuma(context)?.resultAwait()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    // Background messages also verify the current account before showing anything.
+                }
+            }
             auth.signOut()
             role = null
             accountActive = true
@@ -287,22 +298,81 @@ fun GoogleAccessApp() {
         }
     }
 
-    if (
-        user == null &&
-        entry == "bienvenida" &&
-        !busy
-    ) {
-        PantallaBienvenida(
-            irCliente = {
-                entry = "Cliente"
-                message = ""
-            },
-            irBarbero = {
-                entry = "Barbero"
-                message = ""
+    if (user == null) {
+        PumaLoginScreen(
+            role = if (entry == "Barbero") "Barbero" else "Cliente",
+            busy = busy, message = message,
+            onRole = { entry = it; message = "" },
+            onGoogle = {
+                if (entry == "bienvenida") entry = "Cliente"
+                scope.launch {
+                        busy = true
+                        message = ""
+
+                        try {
+                            val googleOption =
+                                GetSignInWithGoogleOption
+                                    .Builder(webClientId)
+                                    .build()
+
+                            val request =
+                                GetCredentialRequest
+                                    .Builder()
+                                    .addCredentialOption(googleOption)
+                                    .build()
+
+                            val credential = credentials
+                                .getCredential(
+                                    requireNotNull(activity),
+                                    request
+                                )
+                                .credential
+
+                            require(
+                                credential is CustomCredential &&
+                                        credential.type ==
+                                        GoogleIdTokenCredential
+                                            .TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+                            )
+
+                            val googleCredential =
+                                GoogleIdTokenCredential
+                                    .createFrom(credential.data)
+
+                            val firebaseCredential =
+                                GoogleAuthProvider.getCredential(
+                                    googleCredential.idToken,
+                                    null
+                                )
+
+                            auth.signInWithCredential(
+                                firebaseCredential
+                            ).resultAwait()
+                        } catch (
+                            error: GetCredentialCancellationException
+                        ) {
+                            message =
+                                "Puedes elegir tu cuenta cuando quieras."
+                        } catch (
+                            error: NoCredentialException
+                        ) {
+                            message =
+                                "Agrega una cuenta de Google al dispositivo."
+                        } catch (
+                            error: CancellationException
+                        ) {
+                            throw error
+                        } catch (
+                            error: Exception
+                        ) {
+                            message =
+                                "No pudimos iniciar sesión con Google."
+                        } finally {
+                            busy = false
+                        }
+                    }
             }
         )
-
         return
     }
 
@@ -389,7 +459,7 @@ fun GoogleAccessApp() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0D0D0D))
+            .background(PumaPalette.Background)
             .safeDrawingPadding()
             .padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -397,7 +467,7 @@ fun GoogleAccessApp() {
     ) {
         Text(
             text = "🐆 BARBERÍA PUMA",
-            color = Color(0xFFD4AF37),
+            color = PumaPalette.Accent,
             fontSize = 26.sp
         )
 
@@ -407,14 +477,14 @@ fun GoogleAccessApp() {
             if (role == null) {
                 Text(
                     text = "Verificando tu acceso…",
-                    color = Color.White
+                    color = PumaPalette.Text
                 )
 
                 Spacer(modifier = Modifier.height(18.dp))
 
                 if (message.isBlank()) {
                     CircularProgressIndicator(
-                        color = Color(0xFFD4AF37)
+                        color = PumaPalette.Accent
                     )
                 } else {
                     Button(
@@ -432,7 +502,7 @@ fun GoogleAccessApp() {
                 Text(
                     text = "Esta cuenta no tiene acceso de barbero. " +
                             "Solicita al dueño que la autorice.",
-                    color = Color.White,
+                    color = PumaPalette.Text,
                     textAlign = TextAlign.Center
                 )
 
@@ -448,27 +518,27 @@ fun GoogleAccessApp() {
             } else {
                 Text(
                     text = "Hola, ${user?.displayName ?: "bienvenido"}",
-                    color = Color.White,
+                    color = PumaPalette.Text,
                     fontSize = 24.sp
                 )
 
                 Text(
                     text = user?.email.orEmpty(),
-                    color = Color.LightGray
+                    color = PumaPalette.Muted
                 )
 
                 Spacer(modifier = Modifier.height(20.dp))
 
                 Text(
                     text = "Módulo de $role",
-                    color = Color(0xFFD4AF37),
+                    color = PumaPalette.Accent,
                     fontSize = 22.sp
                 )
 
                 Text(
                     text = "Tu sesión está lista. " +
                             "El siguiente paso será reservar tu cita.",
-                    color = Color.LightGray,
+                    color = PumaPalette.Muted,
                     textAlign = TextAlign.Center
                 )
             }
@@ -481,124 +551,12 @@ fun GoogleAccessApp() {
             ) {
                 Text("Cerrar sesión")
             }
-        } else {
-            Text(
-                text = "Acceso de $entry",
-                color = Color.White,
-                fontSize = 26.sp
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Text(
-                text = "Elige tu cuenta de Google para continuar",
-                color = Color.LightGray
-            )
-
-            Spacer(modifier = Modifier.height(28.dp))
-
-            Button(
-                enabled = !busy,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color.White,
-                    contentColor = Color.Black
-                ),
-                onClick = {
-                    scope.launch {
-                        busy = true
-                        message = ""
-
-                        try {
-                            val googleOption =
-                                GetSignInWithGoogleOption
-                                    .Builder(webClientId)
-                                    .build()
-
-                            val request =
-                                GetCredentialRequest
-                                    .Builder()
-                                    .addCredentialOption(googleOption)
-                                    .build()
-
-                            val credential = credentials
-                                .getCredential(
-                                    context as Activity,
-                                    request
-                                )
-                                .credential
-
-                            require(
-                                credential is CustomCredential &&
-                                        credential.type ==
-                                        GoogleIdTokenCredential
-                                            .TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-                            )
-
-                            val googleCredential =
-                                GoogleIdTokenCredential
-                                    .createFrom(credential.data)
-
-                            val firebaseCredential =
-                                GoogleAuthProvider.getCredential(
-                                    googleCredential.idToken,
-                                    null
-                                )
-
-                            auth.signInWithCredential(
-                                firebaseCredential
-                            ).resultAwait()
-                        } catch (
-                            error: GetCredentialCancellationException
-                        ) {
-                            message =
-                                "Puedes elegir tu cuenta cuando quieras."
-                        } catch (
-                            error: NoCredentialException
-                        ) {
-                            message =
-                                "Agrega una cuenta de Google al dispositivo."
-                        } catch (
-                            error: CancellationException
-                        ) {
-                            throw error
-                        } catch (
-                            error: Exception
-                        ) {
-                            message =
-                                "No pudimos iniciar sesión con Google."
-                        } finally {
-                            busy = false
-                        }
-                    }
-                }
-            ) {
-                Text(
-                    text = if (busy) {
-                        "Conectando…"
-                    } else {
-                        "Continuar con Google"
-                    }
-                )
-            }
-
-            TextButton(
-                enabled = !busy,
-                onClick = {
-                    entry = "bienvenida"
-                    message = ""
-                }
-            ) {
-                Text("← Volver")
-            }
         }
 
         if (message.isNotBlank()) {
             Text(
                 text = message,
-                color = Color(0xFFD4AF37),
+                color = PumaPalette.Accent,
                 textAlign = TextAlign.Center
             )
         }
@@ -614,7 +572,7 @@ private fun PantallaCuentaDesactivada(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0D0D0D))
+            .background(PumaPalette.Background)
             .safeDrawingPadding()
             .padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -629,7 +587,7 @@ private fun PantallaCuentaDesactivada(
 
         Text(
             text = "Cuenta desactivada",
-            color = Color.White,
+            color = PumaPalette.Text,
             fontSize = 28.sp
         )
 
@@ -637,14 +595,14 @@ private fun PantallaCuentaDesactivada(
 
         Text(
             text = correo,
-            color = Color(0xFFD4AF37)
+            color = PumaPalette.Accent
         )
 
         Spacer(modifier = Modifier.height(16.dp))
 
         Text(
             text = "El dueño desactivó temporalmente tu acceso como barbero.",
-            color = Color.LightGray,
+            color = PumaPalette.Muted,
             textAlign = TextAlign.Center
         )
 
@@ -653,8 +611,8 @@ private fun PantallaCuentaDesactivada(
         Button(
             onClick = entrarComoCliente,
             colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFFD4AF37),
-                contentColor = Color.Black
+                containerColor = PumaPalette.Primary,
+                contentColor = PumaPalette.OnPrimary
             )
         ) {
             Text("Entrar como cliente")
@@ -665,7 +623,7 @@ private fun PantallaCuentaDesactivada(
         ) {
             Text(
                 text = "Cerrar sesión",
-                color = Color(0xFFD4AF37)
+                color = PumaPalette.Accent
             )
         }
     }

@@ -1,0 +1,36 @@
+{
+  "fecha": "2026-11-26",
+  "cancelacion": {
+    "operacion": "Transacción de Firestore: leer la cita y sus bloques actuales, verificar dueño y asociación, cancelar la cita y liberar todos los bloques en un solo commit.",
+    "sinConexion": "No se anuncia cancelación ni horario libre hasta que el servidor confirme la transacción.",
+    "repetida": "Si la cita ya está cancelada, no se modifican sus antiguos bloques. Así no se libera por error una reserva nueva del mismo horario.",
+    "recordatorios": "Se retiran alarmas, notificaciones, reintentos y seguimiento local de la cita cancelada."
+  },
+  "recordatorios": {
+    "destinatario": "Cliente con sesión abierta en el teléfono; solo para citas confirmadas y futuras.",
+    "horariosProgramados": ["24 horas antes", "1 hora antes"],
+    "confirmacionCercana": "Si ambas anticipaciones ya pasaron, se programa un aviso a 15 minutos del inicio; si ese momento también pasó, se solicita un aviso cercano antes de empezar.",
+    "contenido": "Servicio, fecha, hora y nombre del barbero, con sonido y vibración según los permisos y ajustes del teléfono.",
+    "persistencia": "AlarmManager funciona fuera de la actividad. Los registros se restauran al reiniciar/actualizar y se conservan cuando vuelve a abrir la misma cuenta.",
+    "seguimiento": "La revisión periódica ya no termina al confirmar: programa las alarmas y sigue revisando cancelaciones/reprogramaciones mientras la cita sea futura.",
+    "seguridad": "Antes de mostrar el aviso se consulta el servidor y se comprueba cuenta, estado e inicio. Una alarma antigua no puede borrar recordatorios reprogramados.",
+    "red": "Si falla la consulta de vigencia, se conserva un reintento con WorkManager sujeto a conexión; después del inicio ya no se notifica.",
+    "duplicados": "Se deduplica por cita, instante de inicio e índice del aviso.",
+    "limites": "Los avisos locales y el seguimiento periódico dependen del sistema de tareas/ahorro de batería de Android; no se garantiza el minuto exacto. Con la app cerrada, una confirmación nueva se descubre mediante revisión periódica de intervalo mínimo 15 minutos, no mediante push inmediato. El envío remoto preparado anteriormente sigue pendiente de Blaze y no se activó aquí."
+  },
+  "pruebas": {
+    "unitariasAndroid": 45,
+    "fallosUnitarias": 0,
+    "instrumentadasDeRecordatorios": 5,
+    "fallosInstrumentadas": 0,
+    "FirestoreEmulator": [
+      "Cancelar 15 minutos libera ese intervalo, sin liberar el vecino.",
+      "Cancelar 105 minutos libera los siete bloques.",
+      "Tres reservas simultáneas después de cancelar: una guardada y dos ocupadas.",
+      "Repetir la cancelación antigua no libera una nueva reserva.",
+      "Se mantienen las pruebas previas de concurrencia, asignación y privacidad de registros de teléfonos."
+    ],
+    "alcance": "Se probaron reglas y transacciones mediante REST en el emulador, programación/cancelación de alarmas y representación de notificaciones en Android. No se generaron citas ficticias en la base real ni se verificó todavía una entrega programada de extremo a extremo en el teléfono físico."
+  },
+  "fuentes": ["https://developer.android.com/develop/background-work/services/alarms", "https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work"]
+}

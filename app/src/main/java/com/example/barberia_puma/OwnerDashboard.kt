@@ -35,10 +35,9 @@ import androidx.compose.ui.unit.sp
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 
-private val FondoPanel = Color(0xFF0D0D0D)
-private val DoradoPanel = Color(0xFFD4AF37)
-private val FondoTarjeta = Color(0xFF1A1A1A)
-
+private val FondoPanel get() = PumaPalette.Background
+private val DoradoPanel get() = PumaPalette.Primary
+private val FondoTarjeta get() = PumaPalette.Surface
 data class OpcionAdministrador(
     val icono: String,
     val titulo: String,
@@ -52,37 +51,59 @@ fun OwnerDashboard(
     uid: String,
     cerrarSesion: () -> Unit
 ) {
+    AppointmentChangeNotificationListener(uid = uid, esBarbero = true)
     val database = FirebaseFirestore.getInstance()
     var pantalla by rememberSaveable {
         mutableStateOf("panel")
     }
-    var mostrarHerramientas by rememberSaveable { mutableStateOf(false) }
-    var ultimaCita by remember { mutableStateOf<CitaBarberia?>(null) }
+    var citasHoy by remember { mutableStateOf("—") }
+    var pendientes by remember { mutableStateOf("—") }
+    var errorPanel by remember { mutableStateOf("") }
+    var solicitudes by remember { mutableStateOf(emptyList<CitaBarberia>()) }
+    var aceptandoId by remember { mutableStateOf<String?>(null) }
+    var respuestaReserva by remember { mutableStateOf("") }
+    var errorReserva by remember { mutableStateOf(false) }
+    var proximaCita by remember { mutableStateOf<CitaBarberia?>(null) }
 
     DisposableEffect(Unit) {
-        val listener = database.collection("citas").addSnapshotListener { resultado, _ ->
-            ultimaCita = resultado?.documents?.map { documento ->
+        val listener = database.collection("citas").addSnapshotListener { resultado, error ->
+            errorPanel = if (error != null) "No se pudo actualizar la agenda. Revisa tu conexión." else ""
+            if (error != null) return@addSnapshotListener
+            val fechaHoy = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale("es", "PE")).apply { timeZone = java.util.TimeZone.getTimeZone("America/Lima") }.format(java.util.Date())
+            citasHoy = resultado?.documents?.count { it.getString("fecha") == fechaHoy && it.getString("estado") !in listOf("cancelada", "rechazada") }?.toString() ?: "0"
+            pendientes = resultado?.documents?.count { it.getString("estado") == "pendiente" }?.toString() ?: "0"
+            val ahora = System.currentTimeMillis()
+            val citasRecibidas = resultado?.documents?.map { documento ->
                 CitaBarberia(
                     id = documento.id,
+                    barberoUid = documento.getString("barberoUid").orEmpty(),
                     clienteNombre = documento.getString("clienteNombre").orEmpty(),
                     servicioNombre = documento.getString("servicioNombre").orEmpty(),
                     corteNombre = documento.getString("corteNombre").orEmpty(),
                     fecha = documento.getString("fecha").orEmpty(),
                     hora = documento.getString("hora").orEmpty(),
                     horaVisible = documento.getString("horaVisible").orEmpty(),
-                    inicioMillis = documento.getTimestamp("inicio")?.toDate()?.time ?: 0L,
-                    creadoEnMillis = documento.getTimestamp("creadoEn")?.toDate()?.time ?: 0L,
+                    inicioMillis = documento.getTimestamp("inicio")?.toDate()?.time
+                        ?: fechaHora(documento.getString("fecha").orEmpty(), documento.getString("hora").orEmpty())?.time
+                        ?: 0L,
                     estado = documento.getString("estado") ?: "pendiente"
                 )
-            }?.filter { it.estado !in setOf("cancelada", "rechazada", "atendida") }
-                ?.maxWithOrNull(compareBy<CitaBarberia> { it.creadoEnMillis }.thenBy { it.inicioMillis })
+            }.orEmpty()
+                solicitudes = solicitudesPendientes(citasRecibidas, uid, ahora)
+                proximaCita = citasRecibidas.filter { it.estado != "pendiente" }.elegirProximaCita(ahora)
         }
         onDispose { listener.remove() }
     }
 
-    BackHandler(enabled = pantalla != "panel" || mostrarHerramientas) {
-        if (mostrarHerramientas) mostrarHerramientas = false else pantalla = "panel"
+    fun volver() {
+        pantalla = when (pantalla) {
+            "cobrar", "ventas", "comisiones", "gastos", "cortes" -> "caja"
+            "barberos", "servicios", "horarios", "negocio", "perfil" -> "ajustes"
+            "disponibilidad" -> "mis_citas"
+            else -> "panel"
+        }
     }
+    BackHandler(enabled = pantalla != "panel") { volver() }
 
     LaunchedEffect(Unit) {
         val comisionesRef = database.collection("configuracion").document("comisiones")
@@ -107,7 +128,7 @@ fun OwnerDashboard(
             // visibles y deja cinco minutos de margen antes de la siguiente reserva.
             Triple("perfilacion_cejas", "Perfilación de cejas", 5.0) to 15L,
             Triple("diseno_en_corte", "Diseño en corte", 7.0) to 15L,
-            Triple("perfilado_barba", "Perfilado de barba", 10.0) to 15L,
+            Triple(PUMA_SERVICIO_BARBA.id, PUMA_SERVICIO_BARBA.nombre, PUMA_SERVICIO_BARBA.precio) to PUMA_SERVICIO_BARBA.duracionMinutos,
             Triple("ondulacion", "Ondulación", 50.0) to 90L
         ).forEach { (servicio, duracion) ->
             val (id, nombreServicio, precio) = servicio
@@ -129,347 +150,61 @@ fun OwnerDashboard(
         }
     }
 
-    if (pantalla == "recomendador") {
-        HairRecommendationScreen(volver = { pantalla = "panel" })
-        return
-    }
-
-    if (pantalla == "catalogo") {
-        HairCatalogScreen(volver = { pantalla = "panel" })
-        return
-    }
-
-    if (pantalla == "barberos") {
-        BarberManagementScreen(
-            volver = {
-                pantalla = "panel"
-            }
-        )
-
-        return
-    }
-
-    if (pantalla == "servicios") {
-        ServiceManagementScreen(
-            volver = {
-                pantalla = "panel"
-            }
-        )
-
-        return
-    }
-
-    if (pantalla == "citas") {
-        AppointmentManagementScreen(
-            volver = { pantalla = "panel" }
-        )
-        return
-    }
-
-    if (pantalla == "mis_citas") {
-        BarberAppointmentsScreen(
-            barberoUid = uid,
-            barberoNombre = nombre,
-            barberoCorreo = correo,
-            volver = { pantalla = "panel" }
-        )
-        return
-    }
-
-    if (pantalla == "ventas" || pantalla == "comisiones") {
-        OwnerFinanceScreen(
-            modo = pantalla,
-            volver = { pantalla = "panel" }
-        )
-        return
-    }
-
-    if (pantalla == "gastos") {
-        OperationsManagementScreen(
-            modo = pantalla,
-            volver = { pantalla = "panel" }
-        )
-        return
-    }
-
-    if (pantalla == "horarios") {
-        ScheduleManagementScreen(volver = { pantalla = "panel" })
-        return
-    }
-
-    if (pantalla == "cortes") {
-        CutsSummaryScreen(volver = { pantalla = "panel" })
-        return
-    }
-
-    if (pantalla == "negocio") {
-        BusinessSettingsScreen(volver = { pantalla = "panel" })
-        return
-    }
-
-    if (pantalla == "cobrar") {
-        BarberBusinessScreen(
-            modo = "cobrar",
-            barberoUid = uid,
-            barberoNombre = nombre,
-            barberoCorreo = correo,
-            volver = { pantalla = "panel" }
-        )
-        return
-    }
-
-    val opciones = listOf(
-        OpcionAdministrador(
-            icono = "📷",
-            titulo = "Recomendar corte con IA",
-            descripcion = "Analiza rostro y perfil lateral en dos fotos"
-        ),
-        OpcionAdministrador(
-            icono = "💇",
-            titulo = "Catálogo de cortes",
-            descripcion = "Consulta estilos para mostrarlos al cliente"
-        ),
-        OpcionAdministrador(
-            icono = "✂️",
-            titulo = "Barberos",
-            descripcion = "Autorizar, desactivar y consultar barberos"
-        ),
-        OpcionAdministrador(
-            icono = "📅",
-            titulo = "Citas",
-            descripcion = "Consultar y administrar todas las reservas"
-        ),
-        OpcionAdministrador(
-            icono = "🗓️",
-            titulo = "Mis citas",
-            descripcion = "Atender tus reservas y clientes sin cita"
-        ),
-        OpcionAdministrador(
-            icono = "💰",
-            titulo = "Ventas",
-            descripcion = "Ver ingresos diarios, semanales y mensuales"
-        ),
-        OpcionAdministrador(
-            icono = "📊",
-            titulo = "Comisiones",
-            descripcion = "Calcular el pago correspondiente a cada barbero"
-        ),
-        OpcionAdministrador(
-            icono = "🧴",
-            titulo = "Servicios",
-            descripcion = "Crear servicios y modificar sus precios"
-        ),
-        OpcionAdministrador(
-            icono = "🧾",
-            titulo = "Gastos",
-            descripcion = "Registrar gastos y calcular la ganancia neta"
-        ),
-        OpcionAdministrador(
-            icono = "💳",
-            titulo = "Cobrar",
-            descripcion = "Cobrar las atenciones realizadas por el dueño"
-        ),
-        OpcionAdministrador(
-            icono = "🕐",
-            titulo = "Horarios",
-            descripcion = "Configurar días y horas de atención"
-        ),
-        OpcionAdministrador(
-            icono = "✂️",
-            titulo = "Cortes realizados",
-            descripcion = "Consulta tus cortes por día, semana y mes"
-        ),
-        OpcionAdministrador(
-            icono = "🏪",
-            titulo = "Mi barbería",
-            descripcion = "Editar dirección, teléfono y mensaje"
-        )
+    val nav = listOf(
+        PumaNavigationItem(PumaNavigationIcon.HOME, "Inicio") { pantalla = "panel" },
+        PumaNavigationItem(PumaNavigationIcon.CALENDAR, "Agenda") { pantalla = "citas" },
+        PumaNavigationItem(PumaNavigationIcon.CLIENTS, "Clientes") { pantalla = "clientes" },
+        PumaNavigationItem(PumaNavigationIcon.WALLET, "Caja") { pantalla = "caja" },
+        PumaNavigationItem(PumaNavigationIcon.SETTINGS, "Ajustes") { pantalla = "ajustes" }
     )
-
-    Column(Modifier.fillMaxSize().background(FondoPanel)) {
-    LazyColumn(
-        modifier = Modifier
-            .weight(1f)
-            .fillMaxWidth()
-            .padding(horizontal = 22.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item {
-            Spacer(modifier = Modifier.height(34.dp))
-
-            Text(
-                text = "🐆 BARBERÍA PUMA",
-                color = DoradoPanel,
-                fontSize = 25.sp,
-                fontWeight = FontWeight.Bold
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Text(
-                text = "Hola, $nombre",
-                color = Color.White,
-                fontSize = 30.sp,
-                fontWeight = FontWeight.Bold
-            )
-
-            Text(
-                text = "Todo tu negocio, en un solo vistazo.",
-                color = Color.LightGray,
-                fontSize = 17.sp,
-                modifier = Modifier.padding(top = 6.dp)
-            )
-
-            ultimaCita?.let { cita ->
-                Column(
-                    Modifier.fillMaxWidth().padding(top = 18.dp)
-                        .background(FondoTarjeta, RoundedCornerShape(16.dp))
-                        .border(1.dp, DoradoPanel.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
-                        .clickable { pantalla = "citas" }
-                        .padding(16.dp)
-                ) {
-                    Text("ÚLTIMA CITA REGISTRADA", color = DoradoPanel, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Text(cita.clienteNombre.ifBlank { "Cliente" }, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 6.dp))
-                    Text(nombreCorteParaMostrar(cita.corteNombre.ifBlank { cita.servicioNombre }), color = Color.LightGray, fontSize = 14.sp)
-                    Text("${cita.fecha} · ${horaParaMostrar(cita.horaVisible, cita.hora)}", color = Color.LightGray, fontSize = 13.sp, modifier = Modifier.padding(top = 3.dp))
+    val selected = when (pantalla) { "citas", "mis_citas", "disponibilidad" -> "Agenda"; "clientes" -> "Clientes"; "caja", "ventas", "cortes", "comisiones", "gastos", "cobrar" -> "Caja"; "ajustes", "negocio", "barberos", "horarios", "servicios", "perfil" -> "Ajustes"; else -> "Inicio" }
+    PumaPanelFrame(nav, selected) {
+        when (pantalla) {
+            "recomendador" -> HairRecommendationScreen { pantalla = "panel" }
+            "catalogo" -> HairCatalogScreen(volver = { pantalla = "panel" })
+            "barberos" -> BarberManagementScreen { volver() }
+            "servicios" -> ServiceManagementScreen { volver() }
+            "citas", "mis_citas" -> Column {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    androidx.compose.material3.FilterChip(selected = pantalla == "citas", onClick = { pantalla = "citas" }, label = { Text("Agenda general") })
+                    androidx.compose.material3.FilterChip(selected = pantalla == "mis_citas", onClick = { pantalla = "mis_citas" }, label = { Text("Mis atenciones") })
+                }
+                androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
+                    if (pantalla == "citas") AppointmentManagementScreen { pantalla = "panel" }
+                    else BarberAppointmentsScreen(uid, nombre, correo, abrirDisponibilidad = { pantalla = "disponibilidad" }) { pantalla = "panel" }
                 }
             }
-
-            if (!mostrarHerramientas) {
-                Text("ADMINISTRA SIN COMPLICACIONES", color = DoradoPanel, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Text("Usa la barra inferior para gestionar citas, servicios y finanzas.", color = Color.LightGray, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp, bottom = 28.dp))
-            } else {
-                Text("HERRAMIENTAS DEL NEGOCIO", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            "disponibilidad" -> BarberAvailabilityScreen(uid) { volver() }
+            "clientes" -> OwnerClientsScreen { pantalla = "panel" }
+            "ventas", "comisiones" -> OwnerFinanceScreen(pantalla) { volver() }
+            "gastos" -> OperationsManagementScreen(pantalla) { volver() }
+            "horarios" -> ScheduleManagementScreen { volver() }
+            "cortes" -> CutsSummaryScreen { volver() }
+            "negocio" -> BusinessSettingsScreen { volver() }
+            "perfil" -> ClientProfileScreen(uid, nombre, correo) { volver() }
+            "cobrar" -> BarberBusinessScreen("cobrar", uid, nombre, correo) { volver() }
+            "caja" -> PumaPanelHome("Caja y reportes", "Cobros y resultados de la barbería") {
+                PumaPanelMenus.ownerCash.forEach { action -> PumaTile(action.title, action.icon) { pantalla = action.route } }
             }
-        }
-
-        if (mostrarHerramientas) items(opciones.chunked(2)) { fila ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                fila.forEach { opcion ->
-                    TarjetaAdministrador(
-                        opcion = opcion,
-                        modifier = Modifier.weight(1f),
-                        alPulsar = {
-                            when (opcion.titulo) {
-                                "Recomendar corte con IA" -> pantalla = "recomendador"
-                                "Catálogo de cortes" -> pantalla = "catalogo"
-                                "Barberos" -> pantalla = "barberos"
-                                "Servicios" -> pantalla = "servicios"
-                                "Citas" -> pantalla = "citas"
-                                "Mis citas" -> pantalla = "mis_citas"
-                                "Ventas" -> pantalla = "ventas"
-                                "Comisiones" -> pantalla = "comisiones"
-                                "Gastos" -> pantalla = "gastos"
-                                "Cobrar" -> pantalla = "cobrar"
-                                "Horarios" -> pantalla = "horarios"
-                                "Cortes realizados" -> pantalla = "cortes"
-                                "Mi barbería" -> pantalla = "negocio"
-                            }
+            "ajustes" -> PumaPanelHome("Ajustes", "Personal, servicios y configuración") {
+                PumaPanelMenus.ownerSettings.forEach { action -> PumaTile(action.title, action.icon) { pantalla = action.route } }
+                PumaTile("Cerrar sesión", PumaNavigationIcon.PROFILE, onClick = cerrarSesion)
+            }
+            else -> PumaStaffHome("Panel del dueño", "Resumen de tu barbería", citasHoy, pendientes, proximaCita, errorPanel,
+                pendingRequests = solicitudes, processingId = aceptandoId,
+                feedback = respuestaReserva, feedbackError = errorReserva,
+                onAccept = { cita ->
+                    if (aceptandoId == null) {
+                        aceptandoId = cita.id
+                        respuestaReserva = ""
+                        aceptarReservaBarbero(database, cita, uid, nombre, correo) { success, detail ->
+                            aceptandoId = null
+                            errorReserva = !success
+                            respuestaReserva = detail
                         }
-                    )
-                }
-                if (fila.size == 1) Spacer(modifier = Modifier.weight(1f))
-            }
+                    }
+                }, onViewPending = { pantalla = "mis_citas" }
+            ) { pantalla = it }
         }
-
-        item {
-            TextButton(
-                onClick = cerrarSesion,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 18.dp)
-            ) {
-                Text(
-                    text = "Cerrar sesión",
-                    color = DoradoPanel,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            Spacer(modifier = Modifier.height(20.dp))
-        }
-    }
-    OwnerBottomBar(
-        onCitas = { pantalla = "citas" },
-        onServicios = { pantalla = "servicios" },
-        onFinanzas = { pantalla = "ventas" },
-        onHerramientas = { mostrarHerramientas = true }
-    )
-    }
-}
-
-@Composable
-private fun OwnerBottomBar(
-    onCitas: () -> Unit,
-    onServicios: () -> Unit,
-    onFinanzas: () -> Unit,
-    onHerramientas: () -> Unit
-) {
-    Row(
-        Modifier.fillMaxWidth().background(Color(0xFF151515)).border(1.dp, Color(0xFF303030)).padding(vertical = 10.dp, horizontal = 10.dp),
-        horizontalArrangement = Arrangement.SpaceAround
-    ) {
-        listOf("📅" to "Citas", "✂" to "Servicios", "💰" to "Finanzas", "⚙" to "Más").forEachIndexed { index, item ->
-            Column(
-                Modifier.weight(1f).clickable { when (index) { 0 -> onCitas(); 1 -> onServicios(); 2 -> onFinanzas(); else -> onHerramientas() } }.padding(vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(item.first, fontSize = 20.sp)
-                Text(item.second, color = if (index == 0) DoradoPanel else Color.LightGray, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-    }
-}
-
-@Composable
-private fun TarjetaAdministrador(
-    opcion: OpcionAdministrador,
-    modifier: Modifier = Modifier,
-    alPulsar: () -> Unit
-) {
-    val forma = RoundedCornerShape(16.dp)
-
-    Column(
-        modifier = modifier
-            .aspectRatio(1f)
-            .background(FondoTarjeta, forma)
-            .border(
-                width = 1.dp,
-                color = DoradoPanel.copy(alpha = 0.45f),
-                shape = forma
-            )
-            .clickable {
-                alPulsar()
-            }
-            .padding(14.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-        horizontalAlignment = Alignment.Start
-    ) {
-        Text(
-            text = opcion.icono,
-            fontSize = 36.sp
-        )
-
-        Column(
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                text = opcion.titulo.uppercase(),
-                color = Color.White,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold
-            )
-
-            Text(
-                text = opcion.descripcion,
-                color = Color.LightGray,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(top = 4.dp)
-            )
-        }
-
     }
 }

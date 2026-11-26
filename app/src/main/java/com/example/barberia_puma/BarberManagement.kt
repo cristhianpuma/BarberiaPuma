@@ -34,10 +34,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.firestore.FirebaseFirestore
 
-private val FondoBarberos = Color(0xFF0D0D0D)
-private val DoradoBarberos = Color(0xFFD4AF37)
-private val TarjetaBarberos = Color(0xFF1A1A1A)
-
+private val FondoBarberos get() = PumaPalette.Background
+private val DoradoBarberos get() = PumaPalette.Primary
+private val TarjetaBarberos get() = PumaPalette.Surface
 data class UsuarioBarberia(
     val uid: String = "",
     val nombre: String = "",
@@ -125,21 +124,21 @@ fun BarberManagementScreen(
                 onClick = volver
             ) {
                 Text(
-                    text = "← Volver al panel",
-                    color = DoradoBarberos
+                    text = "← Volver",
+                    color = PumaPalette.Accent
                 )
             }
 
             Text(
                 text = "Administrar barberos",
-                color = Color.White,
+                color = PumaPalette.Text,
                 fontSize = 29.sp,
                 fontWeight = FontWeight.Bold
             )
 
             Text(
                 text = "Autoriza las cuentas que podrán gestionar citas.",
-                color = Color.LightGray,
+                color = PumaPalette.Muted,
                 fontSize = 15.sp,
                 modifier = Modifier.padding(top = 7.dp)
             )
@@ -156,12 +155,12 @@ fun BarberManagementScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     CircularProgressIndicator(
-                        color = DoradoBarberos
+                        color = PumaPalette.Accent
                     )
 
                     Text(
                         text = "Cargando usuarios…",
-                        color = Color.LightGray,
+                        color = PumaPalette.Muted,
                         modifier = Modifier.padding(top = 12.dp)
                     )
                 }
@@ -170,7 +169,7 @@ fun BarberManagementScreen(
             item {
                 Text(
                     text = "Todavía no hay clientes registrados.",
-                    color = Color.LightGray,
+                    color = PumaPalette.Muted,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -266,7 +265,7 @@ fun BarberManagementScreen(
             item {
                 Text(
                     text = mensaje,
-                    color = DoradoBarberos,
+                    color = PumaPalette.Accent,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -326,21 +325,21 @@ private fun TarjetaUsuario(
             .background(TarjetaBarberos, forma)
             .border(
                 width = 1.dp,
-                color = DoradoBarberos.copy(alpha = 0.45f),
+                color = PumaPalette.Accent.copy(alpha = 0.45f),
                 shape = forma
             )
             .padding(18.dp)
     ) {
         Text(
             text = usuario.nombre,
-            color = Color.White,
+            color = PumaPalette.Text,
             fontSize = 19.sp,
             fontWeight = FontWeight.Bold
         )
 
         Text(
             text = usuario.correo,
-            color = Color.LightGray,
+            color = PumaPalette.Muted,
             fontSize = 14.sp,
             modifier = Modifier.padding(top = 4.dp)
         )
@@ -364,7 +363,7 @@ private fun TarjetaUsuario(
                 color = if (usuario.activo) {
                     DoradoBarberos
                 } else {
-                    Color.Gray
+                    PumaPalette.Muted
                 },
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
@@ -382,7 +381,7 @@ private fun TarjetaUsuario(
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = DoradoBarberos,
-                    contentColor = Color.Black
+                    contentColor = PumaPalette.OnPrimary
                 )
             ) {
                 Text(
@@ -398,8 +397,7 @@ private fun TarjetaUsuario(
                 },
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF8B1E1E),
-                    contentColor = Color.White
+                    containerColor = PumaPalette.ErrorContainer, contentColor = PumaPalette.Error
                 )
             ) {
                 Text(
@@ -416,7 +414,7 @@ private fun TarjetaUsuario(
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = DoradoBarberos,
-                    contentColor = Color.Black
+                    contentColor = PumaPalette.OnPrimary
                 )
             ) {
                 Text(
@@ -432,7 +430,7 @@ private fun TarjetaUsuario(
                 onClick = { confirmarRetiro = true },
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("QUITAR ROL DE BARBERO", color = Color.LightGray)
+                Text("QUITAR ROL DE BARBERO", color = PumaPalette.Muted)
             }
         }
     }

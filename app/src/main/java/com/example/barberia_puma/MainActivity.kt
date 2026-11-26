@@ -49,14 +49,49 @@ import androidx.compose.ui.res.painterResource
 import com.example.barberia_puma.ui.theme.BarberiaPumaTheme
 import com.google.firebase.firestore.FirebaseFirestore
 
-private val NegroPuma = Color(0xFF0D0D0D)
-private val DoradoPuma = Color(0xFFD4AF37)
-
+private val NegroPuma get() = PumaPalette.Background
+private val DoradoPuma get() = PumaPalette.Primary
 class MainActivity : ComponentActivity() {
+    private var recordatoriosListener: com.google.firebase.firestore.ListenerRegistration? = null
+    private var accesoListener: com.google.firebase.auth.FirebaseAuth.AuthStateListener? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        val auth = com.google.firebase.auth.FirebaseAuth.getInstance()
+        accesoListener = com.google.firebase.auth.FirebaseAuth.AuthStateListener { acceso ->
+            recordatoriosListener?.remove()
+            val uid = acceso.currentUser?.uid
+            limpiarRecordatoriosDeOtrasSesiones(applicationContext, uid)
+            if (uid != null) {
+                registrarNotificacionesPuma(applicationContext, uid)
+                recordatoriosListener = FirebaseFirestore.getInstance().collection("citas")
+                    .whereEqualTo("clienteUid", uid)
+                    .addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { resultado, error ->
+                        if (error == null && resultado != null && !resultado.metadata.isFromCache &&
+                            !resultado.metadata.hasPendingWrites() && auth.currentUser?.uid == uid) {
+                            val citas = resultado.documents.filterNot { it.metadata.hasPendingWrites() }.map { d ->
+                                CitaBarberia(id = d.id, clienteUid = uid, estado = d.getString("estado").orEmpty(),
+                                    inicioMillis = d.getTimestamp("inicio")?.toDate()?.time ?: 0L,
+                                    servicioNombre = d.getString("servicioNombre").orEmpty(),
+                                    corteNombre = d.getString("corteNombre").orEmpty(),
+                                    barberoNombre = d.getString("barberoNombre").orEmpty(),
+                                    fecha = d.getString("fecha").orEmpty(), hora = d.getString("hora").orEmpty(),
+                                    horaVisible = d.getString("horaVisible").orEmpty())
+                            }
+                            sincronizarRecordatoriosCitas(applicationContext, citas)
+                            val ahora = System.currentTimeMillis()
+                            citas.filter { it.estado in setOf("pendiente", "confirmada") &&
+                                (it.inicioMillis == 0L || it.inicioMillis > ahora) }
+                                .forEach { programarRevisionDeCita(applicationContext, uid, it.id) }
+                        }
+                    }
+            }
+        }
+        auth.addAuthStateListener(accesoListener!!)
+        enableEdgeToEdge(
+            statusBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -65,151 +100,19 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             BarberiaPumaTheme {
-                GoogleAccessApp()
+                PumaAppEntry()
             }
         }
     }
-}
 
-@Composable
-fun PantallaBienvenida(
-    irCliente: () -> Unit,
-    irBarbero: () -> Unit
-) {
-    val contexto = LocalContext.current
-    var datosNegocio by remember { mutableStateOf(DatosNegocio()) }
-    DisposableEffect(Unit) {
-        val listener = FirebaseFirestore.getInstance().collection("configuracion").document("negocio")
-            .addSnapshotListener { documento, _ ->
-                if (documento != null && documento.exists()) {
-                    datosNegocio = DatosNegocio(
-                        direccion = documento.getString("direccion").orEmpty(),
-                        telefono = documento.getString("telefono").orEmpty(),
-                        mensaje = documento.getString("mensaje") ?: "Tu estilo, nuestra pasión.",
-                        instagram = documento.getString("instagram").orEmpty(),
-                        facebook = documento.getString("facebook").orEmpty(),
-                        tiktok = documento.getString("tiktok").orEmpty()
-                    )
-                }
-            }
-        onDispose { listener.remove() }
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(NegroPuma)
-            .verticalScroll(rememberScrollState())
-            .padding(28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Image(
-            painter = painterResource(R.drawable.barberia_icon),
-            contentDescription = "Logo de Barbería Puma",
-            modifier = Modifier.size(190.dp)
-        )
-
-        Text(
-            text = "BARBERÍA",
-            color = Color.White,
-            fontSize = 25.sp,
-            letterSpacing = 5.sp
-        )
-
-        Text(
-            text = "PUMA",
-            color = DoradoPuma,
-            fontSize = 50.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 4.sp
-        )
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        Text(
-            text = datosNegocio.mensaje,
-            color = Color.LightGray,
-            fontSize = 17.sp
-        )
-
-        if (datosNegocio.direccion.isNotBlank()) {
-            Text("📍 ${datosNegocio.direccion}", color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
-        }
-        if (datosNegocio.telefono.isNotBlank()) {
-            Text("📞 ${datosNegocio.telefono}", color = Color.White, modifier = Modifier.padding(top = 6.dp))
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-            horizontalArrangement = Arrangement.Center
-        ) {
-            listOf(
-                Triple("📷", "Instagram", datosNegocio.instagram),
-                Triple("◉", "Facebook", datosNegocio.facebook),
-                Triple("♪", "TikTok", datosNegocio.tiktok)
-            ).forEach { (icono, nombreRed, valor) ->
-                TextButton(
-                    enabled = valor.isNotBlank(),
-                    onClick = { abrirRedSocial(contexto, nombreRed, valor) }
-                ) {
-                    Text("$icono $nombreRed", color = if (valor.isNotBlank()) DoradoPuma else Color.Gray, fontSize = 12.sp)
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(42.dp))
-
-        Text(
-            text = "¿CÓMO DESEAS INGRESAR?",
-            color = Color.White,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.Bold
-        )
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        TarjetaRol(
-            titulo = "SOY CLIENTE",
-            subtitulo = "Reserva tu próxima cita",
-            fondo = DoradoPuma,
-            colorTexto = NegroPuma,
-            alClick = irCliente
-        )
-
-        Spacer(modifier = Modifier.height(18.dp))
-
-        TarjetaRol(
-            titulo = "SOY BARBERO",
-            subtitulo = "Gestiona tu agenda y clientes",
-            fondo = NegroPuma,
-            colorTexto = DoradoPuma,
-            tieneBorde = true,
-            alClick = irBarbero
-        )
-
-        Spacer(modifier = Modifier.height(48.dp))
-
-        Text(
-            text = "¿Aún no tienes una cuenta?",
-            color = Color.LightGray
-        )
-
-        Text(
-            text = "REGÍSTRATE",
-            color = DoradoPuma,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(top = 8.dp).clickable { irCliente() }
-        )
+    override fun onDestroy() {
+        accesoListener?.let { com.google.firebase.auth.FirebaseAuth.getInstance().removeAuthStateListener(it) }
+        recordatoriosListener?.remove()
+        super.onDestroy()
     }
 }
 
-private fun abrirRedSocial(contexto: Context, red: String, valor: String) {
-    val uri = normalizarRedSocial(red, valor) ?: return
-    runCatching {
-        contexto.startActivity(Intent(Intent.ACTION_VIEW, uri))
-    }
-}
-
-private fun normalizarRedSocial(red: String, valor: String): Uri? {
+internal fun normalizarRedSocial(red: String, valor: String): Uri? {
     val limpio = valor.trim()
     if (limpio.isBlank()) return null
 
@@ -250,45 +153,3 @@ private fun normalizarRedSocial(red: String, valor: String): Uri? {
     if (host != dominio && !host.endsWith(".$dominio")) return null
     return uri
 }
-
-@Composable
-fun TarjetaRol(
-    titulo: String,
-    subtitulo: String,
-    fondo: Color,
-    colorTexto: Color,
-    tieneBorde: Boolean = false,
-    alClick: () -> Unit
-) {
-    val forma = RoundedCornerShape(18.dp)
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(115.dp)
-            .clip(forma)
-            .background(fondo)
-            .then(
-                if (tieneBorde) Modifier.border(2.dp, DoradoPuma, forma)
-                else Modifier
-            )
-            .clickable { alClick() }
-            .padding(22.dp),
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text(
-            text = subtitulo,
-            color = colorTexto.copy(alpha = 0.75f),
-            fontSize = 14.sp
-        )
-
-        Text(
-            text = titulo,
-            color = colorTexto,
-            fontSize = 27.sp,
-            fontWeight = FontWeight.Bold
-        )
-    }
-}
-
-
